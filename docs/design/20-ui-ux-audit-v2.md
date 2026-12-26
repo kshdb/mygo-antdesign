@@ -3726,6 +3726,23 @@
 - 这是本地对 `ui.Show` 分支替换的两阶段适配：新旧色起点先画32ms再切换目标，因此比 antd 同按钮立即开始的曲线多一小段旧色驻留；起点用固定的 colorLink/success，不取点击瞬间真实 hover/pressed 色。恢复分支置于指针仍在按钮上的悬停场景；指针在成功态期间移开、键盘触发、快速重入等未逐像素测。颜色过渡不改变 Check/Copy 图标替换时点或其它操作单元；Dark/Compact/HighContrast 未另测，展开/折叠/编辑操作按钮仍未实现。无新 API，3秒时长不变。
 - 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性）仍保留；整体 goal 保持 active。
 
+## 157. Round 149：Tooltip 悬停 100ms 入场延迟复核、逐帧回归与 mouseLeaveDelay 上游边界（2026-12-27，goal round 149）
+
+### 157.1 对照与已对齐部分
+
+- antd 6.7.2 `es/tooltip/index.js:76-77`：`mergedMouseEnterDelay = mouseEnterDelay ?? contextMouseEnterDelay ?? 0.1`，`mergedMouseLeaveDelay` 同样默认 0.1s；`rc-trigger` 的进入/离开保持都是 100ms。本地 `ant/bridge.go:43-47` 已把原本 MyGo 默认600ms 的 `Theme.TooltipDelay` 调成100ms；因此 Tooltip / Popover 包装的鼠标进入延迟已对齐，**不需要再改生产行为**。
+- 旧测试 `ant/uiux_type_test.go:275` 只 `Advance(700ms)` 后确认提示出现，不能阻止600ms默认回归，也没有逐帧窗口。新回归补的是这个缺口，而非重复旧检查。
+
+### 157.2 观察与新增回归
+
+- 探针（480×220，Light，Column Padding40，`ant.Tooltip("提示内容", ant.Button("操作", AriaLabel("操作目标")))`，locale zh-Hans；临时 probe 已删）：`tt.MoveTo(r.Center())` 自带第一帧 +16ms；前6帧（+16…+96ms）`tt.Texts()` 不含提示，第7帧 +112ms 首次有提示文本，满足100ms延迟加16ms帧量化；全窗暗像素计数在+128ms开始出现提示（1516），停稳1802。悬停 `Advance(500ms)` 后文本与视觉都仍在。
+- 新增 `ant/uiux_tooltip_hover_delay_test.go:19::TestUIUXTooltipHoverDelay100ms`。悬停前断言无提示；`MoveTo` 后逐帧（最多256ms）记录首次 `tt.Texts()` 含“提示内容”的帧，断言 `seenAt ∈ [96ms,144ms]`；再 `Advance(500ms)` 确认仍在。实测首次112ms，旧600ms默认会落到约600ms而失败；通过逐帧只测可观察的显示时机，不依赖包内 `themeOf` helper。
+
+### 157.3 未对齐的上游边界与验证
+
+- antd 默认 `mouseLeaveDelay=0.1s` 尚未对齐：MyGo beta.14 的 `ui/theme.go:93-103` 只有进入延迟 `TooltipDelay` / `TooltipWarm`，`ui/tooltip.go:410-416` 在指针离开且 want 改变时立即 `t.hide()`，没有离开保持字段。`ant.Tooltip` 经 `ui.TooltipBase` 显示，而这轮禁止修改 MyGo，也不能靠本地包装覆写该状态机，故如实登记为 **upstream boundary**，不把当前立即离场冒充100ms保持对齐。探针 `MoveTo` 离开座标自带首帧+16ms 时文本已从 `tt.Texts()` 消失（`false`）；全窗暗像素随后回落（停稳后回到基线59），与源码的立即 hide 一致。
+- 本轮只新增正式回归与注释/审计文档，无控件生产行为或公开 API 改动；新回归、`go test ./ant -run 'Tooltip|Popover'` 已验证 PASS。旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms）仍保留；整体 goal 保持 active。
+
 ## 156. Round 148：ant-mobile Dropdown 标题按压缩放 .7 透明度（2026-12-27，goal round 148）
 
 ### 156.1 对照与缺口

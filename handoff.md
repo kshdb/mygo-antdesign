@@ -676,6 +676,12 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 149（goal round 149，2026-12-27 06:xx）
+
+- **复核/结论**：antd6.7.2 `tooltip/index.js:76-77` mouseEnterDelay与mouseLeaveDelay默认均0.1s。`ant/bridge.go:43-47` 已把Theme.TooltipDelay=100ms（原MyGo600ms），入场延迟已对齐；旧`ant/uiux_type_test.go:275`只Advance700ms，不足以防回归。
+- **验证/新增**：临时probe（480×220 Light Columnpad40 `ant.Tooltip("提示内容", 操作AriaLabel"操作目标" Button)`，zh-Hans）MoveTo自带+16ms帧：+96ms文本仍无，第7帧+112ms首现（+128ms暗像素出现，停稳1802），Advance500ms仍在；离开首帧文本即false。新正式`ant/uiux_tooltip_hover_delay_test.go:19::TestUIUXTooltipHoverDelay100ms`：悬停前无提示，逐帧首现必须∈[96ms,144ms]（实测112ms，旧600ms会落约600ms），Advance500ms仍显示；新测与Tooltip|Popover命名测试PASS。临时probe删，日志`.audit/r158-*`。
+- **边界/同步**：MyGo beta.14 Theme只有TooltipDelay/Warm（`ui/theme.go:93-103`），`ui/tooltip.go:410-416`离开即hide，无mouseLeaveDelay，不改MyGo也无法由本地包装覆写，登记上游边界；不把立即离场冒充100ms保持对齐。本轮只补回归+注释/文档，不改生产行为/API/视觉。旧backlog不变，goal active；收尾gates/push核实。
+
 ### Round 148（goal round 148，2026-12-27 06:xx）
 
 - **新缺口**：antd-mobile5.43 `dropdown.css:41-43` `.adm-dropdown-item-title:active {opacity:.7}` 无transition。本地Dropdown anchorHost透明Box无pressed反馈；静态Text无Press来源；交互Button旧包装不再加.7（默认Button按下与独立均248；主色对照独立Pressed(21,116,248)）。GroupPressed只能由组借给内部依赖元素，写在.Group()自身无效。

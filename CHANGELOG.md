@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 149：固化 Tooltip 悬停100ms入场延迟并登记离场边界（2026-12-27，goal round 149）
+
+- **对照/结论**：antd6.7.2 `es/tooltip/index.js:76-77` mouseEnterDelay/mouseLeaveDelay 默认均0.1s。`ant/bridge.go:43-47` 已设 `Theme.TooltipDelay=100ms`；旧`ant/uiux_type_test.go:275` 只等700ms无法防600ms回归。探针（480×220 Light Columnpad40 Tooltip+Button）悬停前无提示，+96ms仍无，+112ms文本首现（100ms+16ms帧量化），+500ms仍在；离场首帧文本即消失。
+- **新增回归（无生产行为改动）**：`ant/uiux_tooltip_hover_delay_test.go:19::TestUIUXTooltipHoverDelay100ms`，悬停前无提示、逐帧记录首现并要求在96–144ms窗口（实测112ms）、Advance500ms仍显示。新回归及Tooltip/Popover相关测试PASS；临时probe删，日志`.audit/r158-*`。
+- **上游边界**：MyGo beta.14 无mouseLeaveDelay字段，`ui/tooltip.go:410-416` 在离开时立即hide；不改MyGo、本地TooltipBase包装无法覆写，离开保持100ms未对齐并登记。旧backlog不变，goal active。
+
 ### Round 148：ant-mobile Dropdown 标题按压缩放 .7 透明度（2026-12-27，goal round 148）
 
 - **对照/缺口**：antd-mobile5.43 dropdown.css:41-43 `.adm-dropdown-item-title:active {opacity:.7}`（无transition）。本地Dropdown anchorHost无pressed反馈；独立Button按下第二帧(21,116,248)，旧锚点同样仅Button自身按压色，无父层.7。

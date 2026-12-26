@@ -43,6 +43,9 @@ func (t *AntToken) toTheme() *ui.Theme {
 	// antd 6.7.2 Tooltip / Popover 的默认 mouseEnterDelay 为 0.1s（此前沿用
 	// MyGo 默认 600ms，提示出现明显偏慢）。MyGo 用主题字段统一承载该延迟。
 	th.TooltipDelay = 100 * time.Millisecond
+	// antd mouseLeaveDelay 默认也为 0.1s，但 MyGo 的主题只有进入延迟
+	// TooltipDelay / TooltipWarm，TooltipBase 在指针离开时立即 hide；
+	// 不能改 MyGo，退出保持 100ms 记录为上游边界（审计台账 §157）。
 
 	// Surface 的 hover / pressed 对齐 antd 的填充令牌：colorFillTertiary（0.04 /
 	// 0.08）与 colorFillSecondary（0.06 / 0.12）——文字按钮悬浮底、表格行悬浮、
