@@ -676,6 +676,12 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 137（goal round 137，2026-12-27 03:xx）
+
+- **目标准确性**：本轮无生产修改，只补齐 Image preview 焦点回归。对照 rc-image1.10 `es/Preview/index.js:242-256` 的 triggerRef+useLockFocus、rc-util1.14.1 `es/Dom/focus.js:105-124` syncFocus 首可聚焦项（wrapper tabIndex-1不入列），Preview DOM :313-325 先渲染原生button CloseBtn，故 antd 初始焦点就是关闭按钮；image/style/index.js:191-210 singleBtn `:focus-visible genFocusOutline` 3px offset1。本地 DialogBase 默认首焦点与 ButtonBase 自动环一致，无缺口。
+- **回归** 新 `ant/uiux_image_preview_focus_return_test.go:22::TestUIUXImagePreviewFocusAndReturn` 2子测（480×360 Light 两图组图）：`:81 keyboard...` Tab缩略图Enter停稳→关闭按钮Focused {436,12,32,32}、dialog {208,148,64,64}非焦点、#91caff bbox433..470/9..46；Escape停稳→dialog消失且Focused缩略图true。`:105 mouse...` Click缩略图打开→关闭Focused但全图无91caff；Click关闭停稳→焦点归还缩略图。两子测PASS。
+- **验证/边界** 完整 ant PASS、1556 golden PASS无变；正式探针`ant/r145_image_focus_probe_test.go`已删，日志`.audit/r145-*`，解包`.audit/rc-util-1.14.1`/`rc-tour-2.4.0`。本轮不改生产源码/API/视觉/动画，只固化既有对齐。另核 Notification关闭按钮 `notification/style/notification.js:178-200 genFocusStyle` 与本地一致；其600ms/200ms content高度仍因无共享容器架构留backlog；Tour/Image等审查无新改。旧backlog不变，goal active。本轮start0 1(edd22af0待推)，收尾push后核实sync。
+
 ### Round 136（goal round 136，2026-12-27 03:xx）
 
 - **Drawer 初始焦点 gap**：antd6.7.2 Drawer依赖`@rc-component/drawer@1.4.3`；`es/Drawer.js:12 autoFocus=true`、`es/hooks/useFocusable.js:9-16` 对`getContainer()` focus；`es/DrawerPopup.js:249-257` 该目标是tabIndex=-1的最外层`.ant-drawer` fixed inset0根，不是关闭按钮。antd `drawer/style/index.js:145-183` 只给`.ant-drawer-close`用genFocusStyle（:182），无外层focus-visible环规则；UA默认outline未实测。旧520×420 Light探针：键盘Enter打开后dialog{142,0,378,420}Focused=false，关闭按钮{460,9.5,36,36}Focused=true、环bbox x456..499/y6..49；Tab1-4均留关闭。

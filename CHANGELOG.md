@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 137：Image preview 初始关闭焦点、键盘环与关闭归还缩略图焦点回归验证（2026-12-27，goal round 137）
+
+- **对照/结论（无生产改动）**：antd `@rc-image@1.10.0 es/Preview/index.js:242-256` 用 `useLockFocus` 锁在 `wrapperRef`；`@rc-component/util@1.14.1 es/Dom/focus.js:105-124` 的 `syncFocus` 将容器外焦点拉到 `getFocusNodeList` 首项。wrapper `tabIndex:-1` 不入列，Preview DOM（:313-325）先渲染原生 `<button>` CloseBtn，所以初始焦点是关闭按钮，与本地 DialogBase 默认首焦点一致。antd `image/style/index.js:191-210` 的 singleBtn `:focus-visible genFocusOutline`（offset1、3px）与本地 ButtonBase 主题环一致；`Preview/index.js:224-233` 退场后归还触发元素焦点，与本地一致。
+- **回归补强**：新 `ant/uiux_image_preview_focus_return_test.go:22::TestUIUXImagePreviewFocusAndReturn` 2子测 PASS（480×360 Light，默认两图组图）。`:81 keyboard...` Enter打开停稳后关闭按钮 Focused=`{436,12,32,32}`、dialog `{208,148,64,64}` 非焦点、#91caff bbox `433..470/9..46`；Escape 退场后 dialog消失、焦点归还“放大预览”缩略图。`:105 mouse...` 点击打开仍聚焦关闭按钮但全图无 #91caff，再点击关闭退场后同样归还缩略图。
+- **验证/边界**：完整 `go test ./ant`、samples 1556 golden（无变化）及静态/API门禁通过；临时探针已删，日志 `.audit/r145-*`。本轮不改任何生产文件/API/视觉/动画，只固化既有对齐；Notification 关闭按钮 focus 规则同样核对一致，但其共享 content height 600ms+delay200ms 仍留 backlog（需重构每卡独立 overlay 架构）；旧 backlog 不变，goal active。
+
 ### Round 136：Drawer 键盘打开先聚焦外层容器，Tab 后才显示关闭按钮焦点环（2026-12-27，goal round 136）
 
 - **初始焦点修正**：antd `@rc-component/drawer@1.4.3 es/Drawer.js:12` 默认 `autoFocus=true`，`es/hooks/useFocusable.js:9-16` 聚焦 `getContainer()`；`es/DrawerPopup.js:249-257` 的目标是 tabIndex=-1 的最外层 `.ant-drawer` fixed inset0 根，不是关闭按钮；antd drawer 样式只对 `.ant-drawer-close` 用 `genFocusStyle`，没有外层 focus-visible 环规则（真实浏览器 UA 轮廓未测）。本地旧 DialogBase 默认聚焦首个可聚焦控件，520×420 Light 探针键盘打开即聚焦/亮环关闭按钮 `{460,9.5,36,36}`（环 bbox `x456..499/y6..49`），面板 `{142,0,378,420}` 非焦点。

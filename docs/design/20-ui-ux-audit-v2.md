@@ -3435,3 +3435,26 @@
 ### 144.4 仍保留 / 边界
 
 - 本轮只改默认 Drawer 打开时的初始焦点目标与外层不显示自动环；不改关闭按钮尺寸（项目 36×36 vs antd24 的既有可点性取舍仍保留）、标题内边距/图标图形/悬停/按下颜色、遮罩和面板动画、无关闭按钮/自定义正文控件/可调宽度/多层的完整键盘行为、Esc 关闭规则与回调、公开 API。像素断言只覆盖 Light standard 520×420、默认 Drawer 的初始帧/第一次 Tab 后关闭按钮环/Escape 归还；Dark/Compact/HighContrast、`DrawerClosable(false)`、窄宽/宽抽屉、正文内首尾可聚焦控件等未另写像素测（不改变既有布局/样式代码，整包与 golden 回归通过）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 145. Round 137：Image preview 初始关闭焦点、键盘环与关闭归还缩略图焦点回归验证（2026-12-27，goal round 137）
+
+### 145.1 对照与结论：现有实现一致，无生产缺口
+
+- antd Image preview 依赖 `@rc-image 1.10.0`。`es/Preview/index.js:242-256` 在打开前记下 `triggerRef.current = document.activeElement`，并调用 `useLockFocus(focusTrap && open && portalRender, () => wrapperRef.current)`（:256）；它没有另写显式 `AutoFocus`。antd 6.7.2 使用的 `@rc-component/util 1.14.1` 中，`es/Dom/focus.js:105-124 syncFocus()` 若焦点位于被锁容器外，就取 `getFocusNodeList(lastElement)` 的 `focusableList[0]`（或上次焦点若还在列表里）；`getFocusNodeList`（:35-42）只收可聚焦后代/容器，wrapper 自身 `tabIndex:-1` 不入列。`Preview/index.js:313-325` 的 DOM 顺序先渲染 `CloseBtn`、再 PrevNext/Footer，`CloseBtn.js` 返回原生 `<button>`，因此打开时锁焦点会把焦点交给右上关闭按钮。**本地 DialogBase 默认聚焦首个可聚焦控件正好也是这个关闭按钮，无需改。**
+- antd `image/style/index.js:191-210` 的 `singleBtn`（关闭、上一个、下一个）声明 `outline:0`、`border-radius:50%`、`transition all 300ms`，并在 `:209` `&:focus-visible: genFocusOutline(token)` 自绘主题3px offset1环；本地 `media.go:256-270` 关闭按钮是 32×32、radius16 ButtonBase，自动主题焦点环方向一致。rc-image 的关闭归还也已与本地 DialogBase 一致：`Preview/index.js:224-233 onVisibleChanged(!nextVisible)` 执行 `triggerRef.current?.focus?.()`，本地关闭退场后焦点回到打开它的缩略图。
+- **本轮临时探针**（480×360 Light，`ant.ImageGroup(两张纯色图, ImageWidth(8))`，不传任何 size/theme 自定义）：Tab 聚焦 `PreviewLabel` 缩略图（`Focused=true`），Enter 打开并等停稳；`role=dialog` 内容面板 bounds `{208,148,64,64}` Focused=false；`role=button name="关闭"` bounds `{436,12,32,32}` Focused=true；全图 `#91caff` 环 bbox `x433..470 / y9..46`；Escape 后退场结束 `Focused("放大预览")==true`。未见需要改源码的偏差；本轮不再重改已对齐的 DialogBase/Image preview。
+
+### 145.2 改动：仅补回归（无生产源码）
+
+- 新增 `ant/uiux_image_preview_focus_return_test.go:22::TestUIUXImagePreviewFocusAndReturn`，沿用同一探针 view，专门锁定此前 TestUIUXImagePreviewBoundarySwitchDisabledFocus / ZoomMotion 没有覆盖的两条路径：初始焦点环几何，以及关闭退场后焦点归还。生产文件 `ant/media.go`、`ant/drawer.go`、`ant/feedback.go` 等本轮零改动，不改 API/布局/颜色/动画。
+
+### 145.3 验证
+
+- `:81 keyboard-open-close-ring-and-escape-return`：Tab 聚焦缩略图后 Enter、最多80帧入场停稳；关闭按钮 Focused=true、bounds `{436,12,32,32}`，dialog `{208,148,64,64}` 非焦点；全图 `#91caff` 环 bbox 恰为 `x433..470 / y9..46`。按 Escape 后退场停稳，`role=dialog` 不再存在且 `Focused("放大预览")==true`（归还打开它的缩略图）。
+- `:105 mouse-open-no-keyboard-ring-and-close-return`：`tt.Click("放大预览")` 鼠标打开并停稳，关闭按钮仍 Focused=true、bounds 同前，但全图没有 `#91caff` 像素（指针打开不显示键盘焦点环）；再点击关闭、退场停稳，dialog 消失且焦点同样回到缩略图。2 子测 PASS。
+- 完整 `go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化，本轮无生产视觉改动）。临时探针 `ant/r145_image_focus_probe_test.go` 已删，日志 `.audit/r145-*`，对照包 `.audit/rc-image-1.10.0`、`.audit/rc-util-1.14.1`。
+
+### 145.4 仍保留 / 边界
+
+- 本轮只新增 Image preview 焦点/环/归还的回归保护，没有改变生产行为；像素断言仅 Light standard 480×360、默认两图组图与关闭按钮/初始帧，Dark/Compact/HighContrast、单图、纯键盘左/右切图到边界的焦点交接等由既有边界测试覆盖但未在本文件重复。关闭按钮的默认无环归还在真实浏览器 UA 层未实测，本题按本地 FocusVisible 语义与 antd `genFocusOutline` 规则对照。
+- 同轮还审了 `@rc-component/drawer` 之后的 Notification 关闭按钮：antd `notification/style/notification.js:178-200` 给 22px 关闭按钮 `genFocusStyle`，半径/offset 与本地 ButtonBase 自动环一致，无需改；Image preview 无新增缺口。**Notification 列表 content 高度 `600ms + delay200ms` 容器过渡仍未做**：rc-notification `NotificationList/Content.js:16-32` 在共享 content 上设 height 并由 `NotificationList/index.js:160-167` 量测 totalHeight；本地 Notification 仍是每卡独立 `ui.Overlay` + absolute 定位，没有共享 list/content 节点，且 content 高度不直接决定可见卡位置（卡片 absolute + 300ms Position）。要补齐需跨层重构整个列表容器，本轮不冒险，仍保留在旧 backlog 中；Menu 几何、ghost 退场内容子树、ReduceMotion 等旧项也不变，整体 goal 保持 active。
