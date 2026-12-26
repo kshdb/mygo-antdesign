@@ -15,6 +15,32 @@ import (
 // 与工具条图标 opacity。
 var imagePreviewMotion = ui.Animation{Duration: 300 * time.Millisecond, Ease: internal.EaseCSS}
 
+// imagePreviewTransformMotion 对齐 antd image/style/index.js:244-250：
+// `.ant-image-preview-img` 的 `transition: transform 300ms motionEaseOut 0s`
+// （motionEaseOut = cubic-bezier(0,0,.58,1)）。点击缩放/旋转/重置时图片的
+// Scale/Rotate Pose 经此过渡，而不是瞬间跳变。
+var imagePreviewTransformMotion = ui.Animation{Duration: 300 * time.Millisecond, Ease: internal.EaseOutCSS}
+
+// antd rc-image 的缩放：scaleStep 默认 0.5，zoomIn 乘 1+step、zoomOut 除
+// 1+step（1.5），再夹到 [minScale=1, maxScale=50]（useImageTransform.js:55-73、
+// Preview/index.js:56-58,155-159）。
+const imagePreviewScaleStep = float32(1.5)
+
+func imagePreviewNextZoom(scale float32, zoomIn bool) float32 {
+	if zoomIn {
+		next := scale * imagePreviewScaleStep
+		if next > 50 {
+			return 50
+		}
+		return next
+	}
+	next := scale / imagePreviewScaleStep
+	if next < 1 {
+		return 1
+	}
+	return next
+}
+
 // imageHoverCoverMotion 对齐 antd 6.7.2 image/style/index.js:18-33：
 // `.ant-image-cover` 的 `transition: opacity ${motionDurationSlow}`（300ms，
 // 未写 timing-function → CSS 默认 ease）；hover / focus-visible 显示遮罩。
@@ -300,7 +326,7 @@ func imagePreview(t *ui.Theme, st *imagePreviewState) {
 				s.Margin(0, 0, t.Space(8), 0),
 			)
 			tools.Children(func() {
-				tool := func(svg string, label string, fn func()) {
+				tool := func(svg string, label string, disabled func() bool, fn func()) {
 					btn := ui.ButtonBase().Style(
 						s.Width(t.Space(8)),
 						s.Height(t.Space(8)),
@@ -308,26 +334,43 @@ func imagePreview(t *ui.Theme, st *imagePreviewState) {
 						s.Align(s.Center),
 						s.Justify(s.Center),
 					).Label(label).Group()
+					if disabled != nil {
+						// antd preview actions-action 的 disabled 只降 icon color
+						// 到 previewOperationColorDisabled（#fff 25%），按钮本身
+						// 不可聚焦/点击（Footer.js:62-70,105-116）且不留焦点环。
+						btn.Disabled(disabled).DimDisabled(false)
+					}
 					btn.Children(func() {
 						Icon(svg, IconSizeDIP(t.Space(4)), IconColor(internal.OnMask())).
-							Style(s.Opacity(0.65), s.GroupHover(s.Opacity(0.85)),
+							Style(s.Opacity(func() float32 {
+								if disabled != nil && disabled() {
+									return 0.25
+								}
+								return 0.65
+							}),
+								s.When(func() bool { return disabled == nil || !disabled() }, s.GroupHover(s.Opacity(0.85))),
 								ui.Animate(&ui.Transition{Animation: imagePreviewMotion, Opacity: true}))
 					})
 					btn.OnClick(func() {
 						fn()
+						if disabled != nil && disabled() {
+							// 与切换箭头到边界同理：antd 的 window keydown 不受
+							// 按钮 disabled 影响；本地需把焦点留在预览内（关闭按钮）。
+							closeBtn.Focus()
+						}
 					})
 				}
-				tool(Minus, loc().PreviewZoomOut, func() {
-					if z := st.zoom.Peek() - 0.25; z >= 0.25 {
-						st.zoom.Set(z)
-					}
+				tool(Minus, loc().PreviewZoomOut, func() bool {
+					return st.zoom.Get() <= 1
+				}, func() {
+					st.zoom.Set(imagePreviewNextZoom(st.zoom.Peek(), false))
 				})
-				tool(Plus, loc().PreviewZoomIn, func() {
-					if z := st.zoom.Peek() + 0.25; z <= 4 {
-						st.zoom.Set(z)
-					}
+				tool(Plus, loc().PreviewZoomIn, func() bool {
+					return st.zoom.Get() >= 50
+				}, func() {
+					st.zoom.Set(imagePreviewNextZoom(st.zoom.Peek(), true))
 				})
-				tool(Reload, loc().PreviewRotate, func() { st.rotate.Set(st.rotate.Peek() + 90) })
+				tool(Reload, loc().PreviewRotate, nil, func() { st.rotate.Set(st.rotate.Peek() + 90) })
 				reset := ui.ButtonBase().Style(
 					s.Height(t.Space(8)),
 					s.Padding(0, t.Space(2)),
@@ -356,6 +399,7 @@ func imagePreview(t *ui.Theme, st *imagePreviewState) {
 				s.MaxHeight(t.Space(150)),
 				s.Scale(st.zoom),
 				s.Rotate(st.rotate),
+				ui.Animate(&ui.Transition{Animation: imagePreviewTransformMotion, Pose: true}),
 			)
 		})
 	})

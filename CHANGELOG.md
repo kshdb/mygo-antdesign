@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 133：Image preview 缩放范围、工具禁用态与图片 transform 300ms Pose（2026-12-27，goal round 133）
+
+- **缩放语义/动画**：rc-image1.10 `Preview/index.js:56-58,155-159` 默认scaleStep.5/min1/max50，`useImageTransform.js:55-73` 倍率×1.5/÷1.5并夹取，`Footer.js:105-116` zoomOut≤1/zoomIn===50原生禁用，禁用icon color25%白；`image/style/index.js:244-250` img transform300ms motionEaseOut。旧本地线性±.25范围.25..4、工具永不禁用、无Pose瞬跳。现 `ant/media.go:18-40` 加300ms EaseOutCSS transformMotion与imagePreviewNextZoom夹取[1,50]；`:399-403` img Scale/Rotate加Pose300ms；`:329-373` tool加disabled，`.Disabled(...).DimDisabled(false)`、icon禁用opacity.25/启用.65且GroupHover.85仅启用、到边界点击后焦点交接到close保持窗口键盘连续。
+- **验证/golden**：新 `ant/uiux_image_zoom_motion_test.go:19::TestUIUXImagePreviewZoomControlsAndTransformMotion` 3子测PASS：初始zoomOut禁用峰值蓝151 vs zoomIn199、Tab跳过zoomOut；放大红色面积4096→4356→5476→…→9216（96×96）停帧，缩小回4096且焦点转close；第10次放大到max50禁用、Reset回64×64；旋转/重置Pose中段包围盒宽64→>66→64。现有工具栏/过渡/边界测试全PASS；完整ant PASS。8张 `display-13`（图片）/`display-25`（图片预览开关）四主题golden仅缩小减号变淡（标准24px/紧凑20px diff，Light#b4→#97/Dark#68→#2e），旧图`.audit/r141-golden-old`候选`.audit/r141-golden-new`；白名单更新后1556 golden PASS。探针删、日志`.audit/r141-*`、docs20 §141。
+- **边界**：只改preview缩放/禁用焦点/Pose；不改布局/Reset/pan/flip/加载。像素主要Light standard两色块，Dark/Compact仅初始禁用golden；旧backlog不变，goal active。
+
 ### Round 132：Image preview 边界切换按钮禁用语义与焦点环（2026-12-27，goal round 132）
 
 - **交互/焦点修正**：antd 预览 `@rc-component/image 1.10.0 PrevNext.js:19-32` 将首张“上一个”/末张“下一个”设为原生 disabled `<button>`；`image/style/index.js:269-274` 只把 icon color 降至25%白、background transparent，disabled按钮不进Tab且不对焦点环做整盒淡化；`rc-image Preview/index.js:194-212` 用 window keydown 保持方向键连续。本地旧只用整盒 `s.Opacity(.25)` 淡整按钮且仍 Focusable：旧探针首张 Tab1 焦点落在“上一个” `{12,160,40,40}`，环顶部y156–158混成 `#8d9ca9` 而非 `#91caff`。

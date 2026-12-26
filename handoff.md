@@ -676,6 +676,14 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 133（goal round 133，2026-12-27 03:xx）
+
+- **Image preview 缩放 backlog 落实**：rc-image1.10 `es/Preview/index.js:56-58,155-159` scaleStep.5/min1/max50；`useImageTransform.js:55-73` zoomIn×1.5/zoomOut÷1.5再夹[1,50]；`Footer.js:105-116` zoomOut disabled scale<=1, zoomIn disabled scale===50（原生disabled），actions-action-disabled只icon25%白；`image/style/index.js:244-250` img `transition:transform 300ms motionEaseOut`。旧本地 zoom线性±.25/.25..4、tool禁未实现、s.Scale/Rotate瞬跳。
+- **实现** `ant/media.go:18-40` imagePreviewTransformMotion300 EaseOutCSS + `imagePreviewNextZoom`夹取。`:399-403` img s.Scale(st.zoom)/Rotate(st.rotate)加ui.Animate Pose300ms。`:329-373` tool签增disabled func；非nil `btn.Disabled(disabled).DimDisabled(false)`；Icon Opacity disabled0.25 else0.65，GroupHover.85仅When(!disabled)，共享imagePreviewMotion300ms；zoomOut<=1 / zoomIn>=50；点击后若自身disabled `closeBtn.Focus()`保本地backdrop键盘/焦点；reset仍zoom1/rotate0。
+- **验证** 新 `ant/uiux_image_zoom_motion_test.go:19::TestUIUXImagePreviewZoomControlsAndTransformMotion` 3子测：`:75 zoom...` 初始zoomOut禁用峰值B151 vs zoomIn启用199，Tab跳过zoomOut到zoomIn；红64×64 4096px，点放大Red面积首帧4356→5476→6400→7396→8464→8836→9216(96×96=4096×1.5²)停帧，zoomOut峰值151→180；点缩小回4096/中途帧，zoomOut禁用焦点close。`:179 ...max` 前9次zoomIn启用，第10次disabled(max50)，焦点close，Reset姿态回64×64且statuses复原。`:228 rotate...` 旋转/重置中段红bbox max>66（探针约90），停稳64×64。现有Toolbar/Transition/ImageGroup及Round132 3子测全PASS，full ant PASS。
+- **Golden** 初跑仅display-13（图片）/display-25（图片预览开关）四组合8张不同；diff标准24px bboxx172..183/y311..312、紧凑20px x187..196/y323..324，只在最左zoomOut减号颜色（Light#b4→#97/Dark#68→#2e及4px抗锯齿），其他图像/文字/图标不变；old `.audit/r141-golden-old`候选`.audit/r141-golden-new`，白名单删除后full1556 golden PASS。探针`ant/r141_image_zoom_probe_test.go`删，日志`.audit/r141-*`，docs20 §141、CHANGELOG已记。
+- **边界/同步** 仅preview缩放范围/禁用/Pose；Reset本地保留、pan/flip等未做；像素主要Light standard两色块，Dark/Compact只初始禁用golden；旧backlog不变，goal active。本轮start origin/main...HEAD0 1（Round132待推）后台两次失败仍0 1；提交后本轮再推最终git sync核实。
+
 ### Round 132（goal round 132，2026-12-27 02:xx）
 
 - **Image preview 边界按钮 gap**：`@rc-component/image 1.10.0 es/Preview/PrevNext.js:19-32` 原生 `<button disabled>` 首张prev/末张next，不进Tab；antd image/style/index.js:269-274 disabled只设 color 25%白+background transparent，非整盒opacity；singleBtn `:focus-visible genFocusOutline` 3px#91caff offset1不受icon color影响。rc-image Preview/index.js:194-212 use window keydown，所以边界后←/→仍可继续。旧本地只用 `s.Opacity(.25/1)`整盒且仍Focusable：480×360 Light ImageGroup红蓝 open聚焦close，旧Tab1聚焦上一个bounds{12,160,40,40}，顶部环y156-158因opacity混成#8d9ba9/#8d9ca9，非91caff；末张next同样可聚焦。

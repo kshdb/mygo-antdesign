@@ -3350,3 +3350,24 @@
 ### 140.4 仍保留 / 边界
 
 - 本轮只改 Image preview 两侧切换按钮的边界 disabled 语义、禁用外观与焦点连续性；未改其尺寸/位置/图标/300ms hover 背景回程、点击/方向键切图结果。**未改**底部缩放/旋转工具条的 disabled 边界：`rc-image Footer.js:105-116` 的 zoomOut/zoomIn 在 scale<=minScale/===maxScale 时原生禁用，默认 minScale1/maxScale50、指数步进；本地仍是线性 .25..4 步进且 +/-在边界仍可聚焦点击（旧探测确认四个工具条环正常）。这是仍存的交互差异，后续单独处理。像素断言仅 Light standard、两图状态，Dark/Compact/HighContrast、多图中间态/缩放后重置/拖拽预览的 disabled 或焦点未另测。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 141. Round 133：Image preview 缩放范围、工具禁用态与图片 transform 300ms Pose（2026-12-27，goal round 133）
+
+### 141.1 对照与缺口
+
+- antd rc-image 1.10.0 `es/Preview/index.js:56-58,155-159`：`scaleStep=0.5`、`minScale=1`、`maxScale=50`；zoomIn `dispatchZoomChange(1+scaleStep)`、zoomOut `dispatchZoomChange(1/(1+scaleStep))`。`es/hooks/useImageTransform.js:55-73` 以 `transform.scale * ratio` 并夹到 [1,50]（大于max取max、小于min取min），即 1→1.5→2.25…，到第10次 1×1.5^10=57.665 时夹成50。`es/Preview/Footer.js:105-116`：scale<=minScale 时禁用 zoomOut，scale===maxScale 时禁用 zoomIn，传原生 `disabled`（`:62-70`）。antd `image/style/index.js:315-321` 的 actions-action-disabled 只把 color 设 `previewOperationColorDisabled`（#fff 25%），不禁用环/不淡化底板。`:244-250` `.ant-image-preview-img` `transition: transform 300ms motionEaseOut 0s`（motionEaseOut=cubic-bezier(0,0,.58,1)）。
+- **旧实现**：`ant/media.go` 的 zoom 为线性 ±0.25、范围 `.25..4`；`tool` 没有 disabled 分支，初始 scale=1 的“缩小”仍启用/可聚焦，金色旧基线 `display-13/25` 中减号为较亮65%白；`ui.Image.Style(s.Scale(st.zoom), s.Rotate(st.rotate))` 没有 Pose/Animate，点击缩放或旋转会瞬间跳到终态。旧缩放步进范围也不符 antd 的1倍起、上限50倍。Round132 已登记此 backlog，本轮落实。
+
+### 141.2 实现
+
+- `ant/media.go:18-40`：新增 `imagePreviewTransformMotion = 300ms + internal.EaseOutCSS`（对应 motionEaseOut），以及 `imagePreviewNextZoom(scale, zoomIn)`：乘/除 `1.5` 后夹到 [1,50]（`>50→50`、`<1→1`）。`ant/media.go:399-403` 给预览 `ui.Image` 的 `s.Scale(st.zoom), s.Rotate(st.rotate)` 加 `ui.Animate(... imagePreviewTransformMotion, Pose:true)`；缩放、旋转、重置及切组图重置 zoom/rotate 都走300ms ease-out transform，而不是瞬切。
+- `ant/media.go:329-373`：`tool` 构造器新增可选 `disabled func() bool`。非nil 时 `btn.Disabled(disabled).DimDisabled(false)`；图标 `Opacity` 在 disabled 时返回0.25（否则0.65），`s.GroupHover(.85)` 仅在 `s.When(!disabled)` 时生效，仍共用原 `imagePreviewMotion`300ms Opacity 过渡。zoomOut disabled=`zoom<=1`，zoomIn disabled=`zoom>=50`；点击分别 `st.zoom.Set(imagePreviewNextZoom(...,false/true))`，旋转工具仍始终启用。按钮到边界执行 fn 后若自身 disabled→`closeBtn.Focus()`（`:359`），与 Round132 的焦点交接一致：antd 在 window 监听键盘，本地不能让被禁用的聚焦工具把焦点丢出 Dialog。Reset 仍置 zoom1/rotate0；保留其本地按钮与1:1。
+
+### 141.3 验证
+
+- 新增 `ant/uiux_image_zoom_motion_test.go:19::TestUIUXImagePreviewZoomControlsAndTransformMotion`（480×360 Light，两图红/蓝64×64，沿用 `newImagePreviewMotionTester`）：`:75 zoom-range-focused-opacity-and-pose` 初始 zoomOut.Disabled=true、zoomIn=false、32×32；禁用 zoomOut 峰值蓝151 vs 启用 zoomIn 199（25%/65%白）；第一次 Tab 到“下一个”，第二次 Tab 直接到“放大”（禁用“缩小”不进焦点）。初始红方块64×64共4096px；点放大后 `FrameRequested=true`，首帧4356、逐16ms面积 `5476→6400→7396→8464→8836→9216` 停帧，终态96×96/9216=4096×1.5²（至少3个严格中间帧），zoomOut解除禁用且图标峰值蓝151→180；点缩小回1经中间面积回4096、zoomOut禁用且焦点交给关闭按钮。`:179 ten-times-reaches-max-50` 连点放大第1–9次仍启用、第10次到 max 禁用（1×1.5^10夹取），zoomOut启用；max 禁用的 zoomIn 焦点交接到关闭按钮；点 Reset 动画回64×64、zoomOut重新禁用/zoomIn启用。`:228 rotate-and-reset-pose` 点旋转/重置均请求帧，旋转中段红方块包围盒宽度由64短暂增至最大>66（探针峰值约90）、300ms停稳回64×64；重置同样经中段展开后停稳。3子测全 PASS。
+- 现有 `TestImagePreviewToolbar`、`TestUIUXImagePreviewControlTransitions`、`TestDisplay2ImageGroupSwitch` 及 Round132 的3个边界焦点子测全 PASS；完整 `go test ./ant -count=1` PASS。初跑完整 golden 仅 `display-13`（图片）与 `display-25`（图片预览开关）Light/Dark×Standard/Compact 共8张不同，其余1548不变。隔离候选 `.audit/r141-golden-new` vs 旧备份 `.audit/r141-golden-old`：diff 标准 24px（bbox x172..183/y311..312）、紧凑20px（bbox x187..196/y323..324），只在底部最左“缩小”减号；Light 图标纯像素 `#b4b4b4→#979797`（紧凑168→147），Dark `#686868→#2e2e2e`（紧凑81→37）以及抗锯齿4px，其他图片/文字/+/旋转/1:1/底板完全不变。仅删除白名单8张重跑完整 `TestControlScreenshots` PASS（1556）。探针 `ant/r141_image_zoom_probe_test.go` 已删，日志 `.audit/r141-*`。
+
+### 141.4 仍保留 / 边界
+
+- 本轮只改 Image preview 缩放范围/步进、zoomOut/zoomIn 禁用及焦点交接、预览图片 transform Pose300ms；不改切换/关闭背景 hover、工具栏布局/尺寸/图标图形、Reset 本地扩展、图片加载/源切换、pan/flip（本地未实现的 antd 其它操作）等。像素断言只是 Light standard 两图/纯色方块与标准初始/缩放帧；Dark/Compact 只在 golden 初始禁用图标上审核，HighContrast、旋转非方形图片/连续重叠点击、缩放中心不同等未另写大量像素测试。最大50由10次×1.5的离散规则验证（到顶后图片充满画布，不另以面积反推）；旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）仍保留，整体 goal 保持 active。
