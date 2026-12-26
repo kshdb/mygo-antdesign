@@ -532,7 +532,17 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 							okClosing.Set(false)
 						}
 					}))
-					Button(cfg.okText, okOpts...)
+					okBtn := Button(cfg.okText, okOpts...)
+					if cfg.confirm {
+						// antd ConfirmDialog.js:73-76 默认 autoFocusButton:'ok'，
+						// components/ConfirmOkBtn.js:28 据此 autoFocus 确定按钮。
+						// 本地 Confirm 的 footer 先创建取消；DialogBase 默认会
+						// 聚焦首个可聚焦控件（取消），故在此显式把初始焦点交给
+						// 确定，保留 antd 的默认 Enter 确认语义。标准 Modal 的
+						// 初始焦点是 panel（Round134 的 TabStop/AutoFocus），
+						// 只有 cfg.confirm 走这里。
+						okBtn.AutoFocus()
+					}
 				})
 			})
 		})

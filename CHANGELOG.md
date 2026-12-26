@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 135：Confirm 键盘打开默认聚焦确定按钮（2026-12-27，goal round 135）
+
+- **默认焦点修正**：antd ConfirmDialog.js:73-76 缺省 autoFocusButton='ok'，ConfirmOkBtn.js:28 autoFocus OK；普通Modal是panel（Round134）。旧本地 Confirm footer先建取消，DialogBase默认聚焦取消：520×420 Light旧探针 dialog{52,100,416,134.478}非焦点，取消{306.48,182.478,64.76,32} Focused=true环bboxx302..374/y178..217，确定{379.24,...}false。现 `ant/feedback.go:535-544` 保存okBtn并仅 `if cfg.confirm { okBtn.AutoFocus() }`；普通Modal panel逻辑保持。
+- **验证**：新 `ant/uiux_confirm_focus_test.go:24::TestUIUXConfirmDefaultOkFocus` 2子测 PASS：键盘Enter打开后dialog/取消false、确定Focused=true，环bbox从取消侧移到 x375..447/y178..217；Enter触发onOk=1/cancel=0/open=false；鼠标打开确定仍Focused但focus-visible不可见，5采样点无bluish。完整ant PASS、1556 golden PASS无变化；探针删、日志`.audit/r143-*`、docs20§143。
+- **边界**：仅Confirm默认OK焦点/环；未新增autoFocusButton(cancel/null)选项，不改Danger/自定义footer/无取消/普通Modal/Drawer/Preview/动画/回调/API。像素仅Light standard默认Confirm；其他主题/变体未另测；旧backlog不变，goal active。
+
 ### Round 134：普通 Modal 键盘打开聚焦面板并显示整面板焦点环（2026-12-27，goal round 134）
 
 - **焦点目标/几何修正**：antd rc-dialog1.10 `es/Dialog/index.js:58-60,87-90` visible时focusDialogContent；`Dialog/Content/Panel.js:111-127` 内容节点 role=dialog/class ant-modal/tabIndex-1，键盘打开命中 `modal/style/index.js:107-110` 的 `.ant-modal:focus-visible` 3px #91caff offset1 圆角8整面板环。旧本地 DialogBase 自动聚焦32×32“关闭”按钮，面板非Focused、无整面板环；旧探针520×420 Light dialog bounds `{16,100,488,138.001}`，focused=关闭 `{460,112,32,32}`，环bbox `x456..495/y108..147`。现 `ant/feedback.go:431-441` 在普通 `!cfg.confirm` panel加 `TabStop(false).AutoFocus()`（tabindex=-1初始焦点站，不进Tab；主题默认环围整面板圆角8）。antd Confirm默认 autoFocusButton ok（ConfirmDialog.js:73-76），本地confirm分支不动。

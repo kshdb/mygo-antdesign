@@ -3391,3 +3391,23 @@
 ### 142.4 仍保留 / 边界
 
 - 本轮只改普通非 confirm Modal 打开时的初始焦点目标/整面板 focus-visible 环（本地 Confirm 分支未动；Drawer、Image preview 等其它 DialogBase 调用方不走 Modal，也未动）。不改 Modal 的尺寸/标题/关闭按钮本身焦点环/入场缩放退场/业务按钮/键盘 Esc/遮罩关闭/API。像素断言仅 Light standard 默认宽520/窗口520×420、静态无关闭/自定义 footer 的普通 Modal；Dark/Compact/HighContrast、Confirm 的默认焦点、加载中/长正文/拖拽/多层 Modal 的初始焦点未另写像素测。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 143. Round 135：Confirm 键盘打开默认聚焦确定按钮（2026-12-27，goal round 135）
+
+### 143.1 对照与缺口
+
+- antd 6.7.2 `modal/ConfirmDialog.js:73-76`：`mergedAutoFocusButton = focusable?.autoFocusButton || autoFocusButton`，未指定时默认 **`'ok'`**；`modal/components/ConfirmOkBtn.js:28` 传 `autoFocus: autoFocusButton === 'ok'`（CancelBtn 同理只对 cancel 生效）。这与 Round134 的普通 Modal 面板初始焦点不同：`Modal.confirm` 默认把初始焦点交给确定按钮，打开后 Enter 即确认。本地 `ModalOption` 暂无 autoFocusButton 面，但应至少对齐默认。
+- **旧探针**（520×420 Light，Column padding24 gap12；Button“打开确认”Primary → `ant.Confirm(open,"确定删除？",ConfirmContent("此操作不可撤销"))`；Confirm 默认宽416、无关闭按钮）：Tab 聚焦触发后 Enter 打开、等入场停稳；`role=dialog` panel bounds `{52,100,416,134.47754}` Focused=false；Focused= `role=button name="取消"` bounds `{306.47998,182.47754,64.76001,32}`（`91caff` 环 bbox `x302..374 / y178..217`）；“确定” bounds `{379.24,182.47754,64.76001,32}` Focused=false。原因是 footer 先创建取消，DialogBase 默认聚焦首个可聚焦控件；键盘打开后的 Enter 会触发取消而非确定，与 antd 默认相反。
+
+### 143.2 实现
+
+- `ant/feedback.go:535-544`：把原先匿名 `Button(cfg.okText, okOpts...)` 保存为 `okBtn`，仅 `if cfg.confirm { okBtn.AutoFocus() }`。它让 Confirm 层首次显示布局前聚焦确定按钮（优先级超过 DialogBase 默认聚焦的取消），主题自动焦点环随 FocusVisible 落在确定按钮的8px半径按钮上；普通 Modal 的 `!cfg.confirm` panel TabStop(false).AutoFocus（Round134）保持原样，因此两种对话框各按 antd 默认的初始焦点。点击/Enter 的 onOk 回调、关闭、危险色、宽度和 footer 顺序/布局均未改。
+
+### 143.3 验证
+
+- 新增 `ant/uiux_confirm_focus_test.go:24::TestUIUXConfirmDefaultOkFocus`（520×420 Light，Confirm 默认宽416；`ModalOnOk/OnCancel` 计数）：`:84 keyboard-opens-with-ok-focused` Tab 聚焦触发后 Enter 打开并停稳，断言 dialog.Focused=false、取消.Focused=false、确定.Focused=true、确定 bounds `{约379.24,182.478,约64.76,32}`；全图 `91caff` 焦点环 bbox 从旧取消侧 `x302..374` 移到 `x375..447 / y178..217`（确定按钮周围）；随后直接按 Enter，断言 onOk=1、onCancel=0、open 信号变 false（默认键盘确认语义落实）。`:115 mouse-open-focus-without-visible-ring` 鼠标点击打开后确定仍 Focused=true，但 focus-visible 不可见：确定按钮四边5个采样点均不出现 bluish 键盘环。2 子测全 PASS。
+- 完整 `go test ./ant -count=1` PASS（含 Round134 普通 Modal 面板焦点/鼠标无环回归、既有 Confirm/Modal 功能测试）；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化：鼠标打开 Confirm 不显键盘环）。临时探针 `ant/r143_confirm_focus_probe_test.go` 已删，日志 `.audit/r143-*`。
+
+### 143.4 仍保留 / 边界
+
+- 本轮只对齐本地 `ant.Confirm` 默认初始焦点/焦点环为 antd `autoFocusButton:'ok'`；未新增 autoFocusButton 选项（antd 可指定 'cancel'/null 的配置面仍是后续 API 扩展，不属本次默认对齐），未改 ConfirmDanger 以外各自定义 footer/无取消/仅确定、普通 Modal、Drawer、Image preview 或 Modal 入场退场/关闭/回调/API。像素断言只覆盖 Light standard、520×420 下默认 Confirm；Dark/Compact/HighContrast、ConfirmDanger、仅确定、长文/加载/多层对话框未另写像素测（默认 OK AutoFocus 同样作用于 Danger/无取消路径，但只功能回归）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

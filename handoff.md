@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 135（goal round 135，2026-12-27 03:xx）
+
+- **Confirm 默认焦点 gap**：antd6.7.2 `modal/ConfirmDialog.js:73-76` 未传 autoFocusButton→'ok'；`modal/components/ConfirmOkBtn.js:28 autoFocus:autoFocusButton==='ok'`。普通Modal panel焦点不同(Round134)。本地 footer先建取消、无AutoFocus，DialogBase默认首控件取消：旧探针520×420 Light Column24gap12 Button打开确认Primary→ant.Confirm(open,"确定删除？",ConfirmContent(...)) settle后dialog{52,100,416,134.47754} Focused=false，取消{306.47998,182.47754,64.76001,32} Focused=true，确定{379.24,...} false；91caff bboxx302..374/y178..217。默认Enter会取消而不是确认。
+- **实现** `ant/feedback.go:535-544` 把Button(cfg.okText,okOpts...) 保存 okBtn，仅 `if cfg.confirm { okBtn.AutoFocus() }`。普通Modal panel TabStop(false).AutoFocus保留；点击/Enter onOk、关闭/危险色/宽度/footer顺序布局未改。
+- **验证** 新 `ant/uiux_confirm_focus_test.go:24::TestUIUXConfirmDefaultOkFocus` 2子测：`:84 keyboard...` Tab trigger Enter settle，dialog.Focused=false cancel.false ok.true，ok bounds约379.24/182.478/64.76/32，纯91caff bbox x375..447/y178..217（旧取消侧302..374）；再Enter onOk=1/onCancel=0/open=false。`:115 mouse...` mouse click开，ok仍Focused true但5边点不bluish。full ant PASS、1556 golden PASS no变化；探针`ant/r143_confirm_focus_probe_test.go`删，日志`.audit/r143-*`，docs20§143、CHANGELOG已记。
+- **边界/同步** 仅Confirm默认OK焦点/环；未新增autoFocusButton cancel/null API选项，Danger/无取消继承默认但只功能回归，普通Modal/Drawer/Preview不动；像素Light standard默认Confirm，Dark/Compact/HighContrast/变体未另测。本轮start0 1(Round134待推)，后台补推两次失败仍0 1；提交后本轮再推最终sync核实。旧backlog不变，goal active。
+
 ### Round 134（goal round 134，2026-12-27 03:xx）
 
 - **普通Modal面板焦点缺**：antd rc-dialog1.10 `es/Dialog/index.js:58-60,87-90` visible focusDialogContent；`Dialog/Content/Panel.js:111-127` role=dialog class=ant-modal tabIndex=-1；键盘打开命中modal/style/index.js:107-110 `.ant-modal:focus-visible` borderRadiusLG8+genFocusOutline3px#91caff offset1整面板。antd Confirm默认autoFocusButton ok（ConfirmDialog.js73-76、ConfirmOkBtn.js28），所以普通Modal distinct。旧探针520×420 Light Column24gap12 Button打开Modal：Tab trigger Enter settle后dialog bounds{16,100,488,138.001} focused=false，focused rolebutton关闭{460,112,32,32}，91caff bboxx456..495/y108..147，panel top x36 y96-98为背板灰8b/8a。
