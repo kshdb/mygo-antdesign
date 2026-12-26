@@ -312,11 +312,12 @@ func Upload(files *ui.Signal[[]UploadFile], opts ...UploadOption) ui.Element {
 		locked := func() bool {
 			return cfg.disabled || (cfg.maxCount > 0 && len(files.Get()) >= cfg.maxCount)
 		}
+		zoneRadius := internal.ControlRadius(t, Large)
 		zone := ui.ButtonBase().Style(
 			s.Width(s.Fill),
 			s.MinHeight(t.Space(24)),
 			s.Padding(t.Space(6)),
-			s.Radius(internal.ControlRadius(t, Large)),
+			s.Radius(zoneRadius),
 			s.Justify(s.Center),
 			s.Align(s.Center),
 			s.BorderWidth(1),
@@ -333,6 +334,17 @@ func Upload(files *ui.Signal[[]UploadFile], opts ...UploadOption) ui.Element {
 				s.BorderStyle(s.Solid),
 			),
 		)
+		// antd upload/style/dragger.js:22-30 的焦点规则在 `.ant-upload-btn`
+		// （rc-upload AjaxUploader 渲染的内层 role=button），不是外层的
+		// .ant-upload-drag 边框盒：内层按钮 border box 缩进外层1px，直接
+		// `outline: 3px solid colorPrimaryBorder` 且未设 offset（CSS 默认0），
+		// 环从外层 bounds 外2px起贴住边框。MyGo ButtonBase 自动环默认 offset1
+		// 画到外4px并留1px白缝；关闭自动环，给内缩1px的按钮盒设 offset0 自绘。
+		zone.FocusRing(false).FocusRingOffset(0).DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if zone.FocusVisible() {
+				p.FocusRing(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, zoneRadius)
+			}
+		})
 		zone.OnFileDragOver(func(over bool) {
 			if locked() {
 				dragOver.Set(false)

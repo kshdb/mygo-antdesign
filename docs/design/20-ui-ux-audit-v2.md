@@ -3288,3 +3288,23 @@
 ### 137.4 仍保留 / 边界
 
 - 本轮只改 Tree 节点的状态底色归属与键盘焦点区域（+ 关闭 MyGo 默认 selected 整行填充）；不改行高/缩进/switcher 尺寸、开关分支/选中的事件语义、MyGo TreeBase 既有键盘语义（例如第一次 ↓ 在本地是选中首行，rc-tree 聚焦后的第一下 ↓ 移动 active 到下一行）及 aria/API。active 灰底仅在 `FocusVisible` 时由本控件自绘；指针悬停走 hover 信号，已覆盖相同灰底。未单独为 Dark/Compact/HighContrast 的焦点环另写像素测试，其底色/文字走主题令牌；Dark/Compact 选中态 goldens 已更新审核。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 138. Round 130：Upload Dragger 焦点环贴合 `.ant-upload-btn` 边框（2026-12-27，goal round 130）
+
+### 138.1 对照与缺口
+
+- antd 6.7.2 `upload/style/dragger.js:22-31` 的 `:focus-visible` 规则挂在**内层** `.ant-upload-btn`：它本来 `outline:none`，聚焦时只设 `outline: 3px solid colorPrimaryBorder`，**没有**使用 `genFocusOutline`（该 helper 在 `style/index.js:60-63` 明确写 `outlineOffset: offset ?? 1`）。原生 CSS outline 的初始 `outline-offset` 为 0，所以 3px 环贴住 `.ant-upload-btn` 的 border box 向外画。`antd/es/upload/Upload.js:392-404` 把 `RcUpload` 嵌套在外层 `.ant-upload-drag`（`dragger.js:15` 的 1px border）内；`@rc-component/upload@1.1.1 es/AjaxUploader.js:342-363` 的 `cls = clsx(prefixCls, {[className]: className})` 合并传入的 `ant-upload-btn` 并渲染 `role=button`、`tabIndex=0`。内层按钮 width/height 100%、border-radius borderRadiusLG，因此其 border box 相对外层 drag 四边各内缩1px，聚焦 outline 的 3px 带实际位于外层 bounds 外 2px 到 bounds 自身，而不是外 4px。
+- **旧探针**（800×420 Light standard，Column padding24 width700，默认 `ant.Upload(空文件信号)`）：Access role=Button 的拖放区 bounds `{24,24,652,127.117}`，Tab 后 Focused=true。本地 `ui.ButtonBase` 的主题自动环用默认 offset1，`91caff` 纯色带在顶部 y20–22、左 x20–22、右 x677–679、底 y152–154，总 bbox `x20..679 / y20..154`；上方填充区从 y24 的 `#d9d9d9` 虚线边框开始，中间 y23 留 1px 白缝（左 x23 同样白缝）。因此本地环比 antd 贴边环整体向外多 2px，视觉上“浮”在外框之外。
+
+### 138.2 实现
+
+- `ant/upload.go:315-336` 提取 `zoneRadius := internal.ControlRadius(t, Large)`（同一半径继续用于 `s.Radius(zoneRadius)`），拖放区仍是 `ui.ButtonBase` 负责点击/键盘/拖放。`:337-347` 在 zone 上链 `FocusRing(false).FocusRingOffset(0).DrawOver(...)`：关闭默认 offset1 自动外环；`zone.FocusVisible()` 时用 `ui.Rect{X:r.X+1,Y:r.Y+1,W:r.W-2,H:r.H-2}`（内层 `.ant-upload-btn` 的 border box）与 zoneRadius 调用 `p.FocusRing(...)`。因 element offset 设 0，主题 `ringWidth=3` 的环从内层框向外画到外层 bounds 边界，顶部/左侧覆盖最外1px边框像素、底部止于 `bottom+1`，与 antd CSS outline 的贴边语义一致，颜色仍是 `colorPrimaryBorder` #91caff。未改 hover/drag-over 的 300ms 边框/底色过渡、padding、圆角、点击或拖放行为。
+
+### 138.3 验证
+
+- 新增 `ant/uiux_upload_dragger_focus_ring_test.go:22::TestUIUXUploadDraggerFocusRingFlushToBorder`（800×420 Light，Column24 width700，默认 Upload；name `dl.UploadHint`）：Tab 前无环，Tab 后 role=Button Focused=true、bounds `{24,24,652,约127.117}`；四边中点断言顶部 y22-24、左 x22-24、右 x675-677、底 y150-152 是三像素纯 `#91caff`；旧外扩位置顶 y20-21、左 x20-21、右 x678-679、底 y153-154 白；环内顶 y25、左 x25 是 `#fafafa` 上传区底；全图 `91caff` bbox 必须为 `x22..677 / y22..152`。修复后探针逐项通过，证明原 1px 白缝消失且环不再外扩。formal PASS。
+- `go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化，静态截图不含键盘焦点环）。临时探针 `ant/r138_upload_dragger_focus_probe_test.go` 已删，日志 `.audit/r138-*`；`@rc-component/upload@1.1.1` 解包于 `.audit/rc-upload-1.1.1`。
+
+### 138.4 仍保留 / 边界
+
+- 本轮只改默认 Upload Dragger 拖放区由 Tab 聚焦时的焦点环几何；不改普通 Upload 按钮/picture/picture-card 的模式、列表操作/删除按钮的 focus-visible opacity、禁用/已满态、拖放或点击行为。像素断言仅 Light standard 默认高度（127.117）与 `#fafafa` 空文件状态；Dark/Compact/HighContrast、已有文件列表/上传进度、drag-over 同时出现时的环颜色或叠画未另写像素测，环色/半径仍走主题令牌。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

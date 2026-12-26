@@ -676,6 +676,12 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 130（goal round 130，2026-12-27 02:xx）
+
+- **Upload Dragger 焦点贴合边框**：antd `upload/style/dragger.js:22-31` focus-visible 在 `.ant-upload-btn`（antd Upload.js:392-404 的 RcUpload 嵌套；rc-upload@1.1.1 AjaxUploader.js:342-363 合并 className 且 role=button/tabIndex=0），直接 `outline: 3px solid colorPrimaryBorder`，无 outlineOffset=>CSS默认0，不是 genFocusOutline offset1。内层按钮 border box 在外层 `.ant-upload-drag` 1px 边框内。
+- **旧探针/修复** 800×420 Light Column24宽700 默认Upload：zone bounds `{24,24,652,127.117}`；旧自动环顶 y20-22/左 x20-22/右 x677-679/底 y152-154，旧bbox x20..679/y20..154，边框中y24 d9d9d9，y23白缝。`ant/upload.go:315-347` 提取 zoneRadius 供 style 与 DrawOver；`zone.FocusRing(false).FocusRingOffset(0).DrawOver` FocusVisible 时对 `{r.X+1,r.Y+1,r.W-2,r.H-2}` 用 zoneRadius `p.FocusRing`。新环顶 y22-24/左 x22-24/右 x675-677/底 y150-152，bbox x22..677/y22..152，环内 y25/x25 fafafa。未改300ms hover/dragover颜色、padding/radius/click/drop/API。
+- **验证/同步** 新 `ant/uiux_upload_dragger_focus_ring_test.go:22::TestUIUXUploadDraggerFocusRingFlushToBorder` PASS（Tab前无环，Tab后Focused，四边3px91caff、旧外扩白、inner fafafa、bbox22..677/22..152）；full ant PASS、1556 golden PASS无变化（静态无焦点），探针 `ant/r138_upload_dragger_focus_probe_test.go` 已删，日志 `.audit/r138-*`，docs20 §138、CHANGELOG已记。rc-upload@1.1.1 解包 `.audit/rc-upload-1.1.1`。边界仅默认Dragger焦点环，其它上传模式/主题尺寸态/禁用/dragover叠加未另测；旧backlog不变，goal active。本轮开始origin/main...HEAD 0 0。
+
 ### Round 129（goal round 129，2026-12-27 02:xx）
 
 - **Tree 焦点环 + 全状态底色缺口**：antd `tree/style/index.js:79-85` 键盘焦点仅 `.ant-tree-treenode-active .ant-tree-node-content-wrapper`（标题胶囊，不含缩进/switcher），`genFocusOutline(token)` 默认3px #91caff offset1；`@rc-component/tree@1.5.3 es/Tree.js:824-844` onFocus activeKey=可见selected否则第一可见行。旧探针440×260 Light Column24宽380 Tree bounds `{24,24,332,112}`，Tab后整树环bbox x20..359/y20..139（2724 px）。旧 MyGo List selected 整行Accent聚焦/ SurfacePressed失焦（Two Down截图整行亮蓝），外层row hover整行；antd hover/selected/active均只染包装器。

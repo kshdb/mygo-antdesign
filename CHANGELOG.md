@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 130：Upload Dragger 焦点环贴合 `.ant-upload-btn` 边框（2026-12-27，goal round 130）
+
+- **焦点几何修正**：antd `upload/style/dragger.js:22-31` 的 focus-visible 在 RcUpload 内层 `role=button.ant-upload-btn` 上，直接 `outline:3px solid colorPrimaryBorder` 且默认 outline-offset0（不是 genFocusOutline 的 offset1）；Upload.js:392-404 / rc-upload AjaxUploader.js:342-363 证明内层按钮 border box 在外层 `.ant-upload-drag` 1px 边框内。旧探针 800×420 Light 拖放区 bounds `{24,24,652,127.117}`，ButtonBase 默认外环顶部 y20–22/左 x20–22/右 x677–679/底 y152–154，留1px白缝；现 `ant/upload.go:315-347` `FocusRing(false).FocusRingOffset(0).DrawOver` 对内缩1px的按钮盒用 zoneRadius 自绘，环顶 y22–24/左 x22–24/右 x675–677/底 y150–152，bbox x22..677/y22..152，贴住并覆盖外框线。
+- **测试**：新增 `ant/uiux_upload_dragger_focus_ring_test.go:22::TestUIUXUploadDraggerFocusRingFlushToBorder` 验证 Tab 聚焦、四边3px #91caff、旧外扩位白、环内 #fafafa、bbox；formal PASS，完整 ant PASS，1556 golden PASS 无变化；探针删、日志 `.audit/r138-*`、docs20 §138。
+- **边界**：仅默认 Dragger 键盘焦点环；不改其它 Upload 模式/文件列表/disabled/拖放/悬停过渡与 API；像素仅 Light standard 空文件拖放区，其余主题尺寸/态未另测；旧 backlog 不变，整体 goal active。
+
 ### Round 129：Tree 状态底色收窄到标题胶囊，键盘焦点环改围 active 节点内容（2026-12-27，goal round 129）
 
 - **焦点环几何**：antd `tree/style/index.js:79-85` 只给 `.ant-tree-treenode-active .ant-tree-node-content-wrapper` 画 `genFocusOutline`（3px #91caff，offset1）；rc-tree 1.5.3 `Tree.js:824-844` activeKey 为可见 selected 否则第一可见行。旧探针 440×260 Light Tree bounds `{24,24,332,112}`，Tab 后整树自动环 bbox x20..359/y20..139；现 `ant/tree.go:225-259,380-393` 关闭 List 整盒环并用 active 标题胶囊 Bounds 自绘，根胶囊 `{52,26,72,24}` 环 bbox x48..127/y22..53，子胶囊 `{76,54,58,24}` 随 ↓ 更新。
