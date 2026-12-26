@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 145（goal round 145，2026-12-27 05:xx）
+
+- **新缺口**：antd6.7.2 `tooltip/index.js:206-208` motion=zoom-big-fast；`style/motion/zoom.js:22-40` zoomBigIn/Out scale .8↔1、opacity0↔1；`:168-182` 100ms，入EaseOutCirc出EaseInOutCirc。本地气泡原条件满足即硬画。旧probe480×190 Light Padding Space10 Slider宽360值30：hover首样dark669(稳态701)、leave首帧0，无中间态。
+- **实现** `ant/slider.go:27-32` motion tens；`:111 sliderBubbleProgress` Animated(0)+Watch on→Anim1/off且p>0→Anim0（中途反向续走）；`:133 sliderValueBubble(...,reveal)`，`:155 scale=.8+.2reveal`绕上/下气泡底/顶中点缩矩形+圆角+箭头+字体缩放文字，填充/箭头/文字Alpha(reveal)，reveal<=0返回。单柄`:263` target press/FocusVisible/hover+ptr几何，Draw`:330`只要p>.001，Effect`:343 bubbleP.Get`；Range`:629/:633`两进度沿用hot/pressed/keyboardFocus+activeKnob，Draw`:713/:716`,Effect`:755-756`。不改API/终态位置/触发条件；手柄200ms原样。
+- **验证** 新`ant/uiux_slider_bubble_motion_test.go:50::TestUIUXSliderValueBubbleZoomFastMotion`3子测PASS；`:51`单柄+16/+32ms进度对EaseOutCirc(.16/.32)±.06，enter首帧bbox30<稳态32；leave+16ms余量对1−EaseInOutCirc(.16)，逐帧灰41→63→149→222→243→253→255回背景，600ms Animating=false。`:130`Range Tab入低柄+16灰92；再Tab高柄+Right切active：低退场余量对EaseInOutCirc，高新中心入对EaseOutCirc，settled仅高；`:191`ReduceMotion首帧稳态/移出首帧隐藏。全部Slider回归、full ant PASS、1556 golden PASS无变；临时probe r154删，日志`.audit/r154-*`；静态gofmt/vet/check/lint/apidiff PASS。
+- **边界/同步** 仅值气泡整体显隐，箭头无独立动效；scale通过重算矩形/字号等，不是连续矢量transform；origin底/顶中点非antd完整arrow offset。像素Light standard，Dark/Compact/HC/长数/快速反向/resize并发未测；无新导出。旧backlog不变，goal active。start0 1(R144此前两次push均失败，本轮开始再2次失败)，本R145提交后再推核实。
+
 ### Round 144（goal round 144，2026-12-27 05:xx）
 
 - **新缺口**：antd6.7.2 `tooltip/hook/useMergedArrow.js:2-13` show默认true，`tooltip/index.js:78-79,178`传showArrow，`slider/SliderTooltip.js:32-37`直接渲染Tooltip未关；本地值气泡无箭头，Round143列边界。旧探针480×140 Light paddingTop40 Slider满宽480 range10..99值54 Tab：root{0,40,480,20}，别处暗色气泡到y35、手柄从y44起，gap y36..43全空。

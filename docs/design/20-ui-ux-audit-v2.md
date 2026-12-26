@@ -3641,3 +3641,32 @@
 
 - 本轮只给 Slider/RangeSlider 值气泡补了箭头且沿用本地 Tooltip 的 **12×5 等腰三角形**与反色填充；antd `theme/themes/seed.js:56` 的 `sizePopupArrow=16` 是带圆角的箭头，本地未复刻其圆角/描边/阴影，也不实现完整 Tooltip 的边距/DOM 传感器/自定义 tipFormatter 或其它浮层箭头。无箭头淡入/独立过渡；像素断言仅 Light standard、两位数 10..99、键盘聚焦的居中/贴顶翻转/左右夹取场景，Dark/Compact/HighContrast、多字符长数、拖动中跨边界及多显示器 zoom 未另测。
 - 审查时复核旧 Menu 待办：inline SubMenu 的高度/透明度/箭头动画在本轮之前已落地，当前 Sidebar 是固定 inline 展开，没有 antd 的 inlineCollapsed/横向几何变化目标，未新增无触发对象的 padding/图标过渡。Notification content 容器 600ms+200ms delay、ghost 退场内容子树、ReduceMotion 引擎限制等旧 backlog 仍保留；整体 goal 保持 active。
+
+> **后续（Round145 §153）：** 值气泡整体（含箭头、圆角、文字）已补 Tooltip `zoom-big-fast` 100ms 显隐；不再是无过渡硬切。
+
+## 153. Round 145：Slider/RangeSlider 值气泡补 Tooltip zoom-big-fast 显隐动效（2026-12-27，goal round 145）
+
+### 153.1 对照与缺口
+
+- antd 6.7.2 `tooltip/index.js:206-208` 给 Tooltip 的 CSS Motion 指定 `zoom-big-fast`；`style/motion/zoom.js:22-40` 的 `zoomBigIn` 为 `scale(.8),opacity:0 → scale(1),opacity:1`，`zoomBigOut` 反向；`:168-182` 取 `motionDurationFast`（seed 100ms），入场 `motionEaseOutCirc`、退场 `motionEaseInOutCirc`。`SliderTooltip` 直接渲染 Tooltip，所以值气泡应随浮层100ms缩放+淡入/淡出，而不是出现条件成立的同一帧硬显隐。
+- **旧探针**（480×190 Light；Column Padding `Space(10)`，Slider Width360、值30；手柄中心 x=150，采样区 `x±30 / y(r.Y-40..r.Y-10)` 只包含气泡本体，排除手柄/箭头）：悬停前背景255、暗像素0；旧实现悬停首个采样帧立即有669个暗像素，稳态701；指针移出后的首帧立即0。没有 opacity/scale 中间态（`.audit/r154-slider-bubble-motion-probe-before.log`）。
+
+### 153.2 实现
+
+- `ant/slider.go:27-32` 定义独立气泡动效：入场 `internal.MotionZoomFastIn()`（100ms EaseOutCirc），退场 `sliderBubbleMotionOut`（同100ms、EaseInOutCirc）。`:111-121 sliderBubbleProgress` 用 `Animated(0)`+`Watch(shown)`：显示→`Animate(1, in)`，隐藏且当前进度>0→`Animate(0, out)`；中途反向从当前值接着走，退场期间目标已假但进度仍>0，因此继续绘制且不会跳回端点。
+- `ant/slider.go:133-182 sliderValueBubble` 新增末尾 `reveal` 进度（0..1）：`:155` 用 `scale=.8+.2*reveal`，上方气泡绕底边中点、翻到下方后绕顶边中点，对矩形、圆角、箭头顶点与文字做同一缩放；填充/文字/箭头用 `.Alpha(reveal)` 同步淡入淡出，文字按缩放后字号重新排版。进度≤0 不画，>1 夹到1；几何仍先做既有顶部翻转/左右夹取，所以动效不改变终态位置。
+- 单 Slider `:263-272` 用独立 `bubbleP`：`press` 或 `el.FocusVisible()` 直接为真，否则读 `hover`/`ptr`/当前值与 `el.Bounds().W`，经同一 `sliderHandleHot` 判定手柄命中；DrawOver `:330` 只要 `bubbleP.Peek()>0.001` 就以该进度画气泡，`ui.Effect` `:343` 读取 `bubbleP.Get()` 驱动每帧重绘。RangeSlider 在 `:629-636` 为低/高柄各建 `bubble0P`/`bubble1P`，目标沿用 `hot0/hot1 || pressed+activeKnob || keyboardFocus+activeKnob`；DrawOver `:713/:716` 分别绘制，Effect `:755-756` 订阅进度。活动柄切换时旧柄气泡退场与新柄气泡入场可同时进行，各自独立夹取/翻转。
+- 不改公开 API、文本、颜色 token、气泡尺寸终态、箭头几何或触发规则；手柄自身200ms颜色/尺寸过渡仍是原 `activeP/act0P/act1P`。MyGo `Animated` 在 `Preferences.ReduceMotion` 下直接到目标（Animation 未标 NonMotion），所以降动效设置下无补间。
+
+### 153.3 验证
+
+- 新增 `ant/uiux_slider_bubble_motion_test.go:50::TestUIUXSliderValueBubbleZoomFastMotion`，3个子测全 PASS；`:17 sliderBubbleSample` 读取采样区最暗 R、暗部 bbox 与暗像素数，`:32 checkSliderBubbleCurve` 以 ±.06 对照 antd 缓动：
+  - `:51 single-enter-scales-and-fades-then-leave-reverses`：Light 背景255/稳态填充31；悬停 `MoveTo` 自带+16ms帧与再 `Frame` +32ms帧。+16ms 换算进度对齐 `EaseOutCirc(.16)=.728`，+32ms 对齐 `.889`；首帧暗部 bbox 30px 小于稳态32px（证明 scale 同时收缩）。退场首帧+16ms 的灰度余量对齐 `1−EaseInOutCirc(.16)=.956`；后续逐帧回升 41→63→149→222→243→253→255（灰度为采样值），到纯背景后无残留；600ms 停稳 `Animating=false`。
+  - `:130 range-low-enters-then-crossfades-to-high-knob`：Tab 聚焦低柄后 +16ms 灰92、+32ms灰56，分别对齐 EaseOutCirc(.16/.32)；两次 Tab 到高柄再 Right（60→61）切活动柄的首帧，低柄退场余量对齐 `1−EaseInOutCirc(.16)`，新中心的高柄入场对齐 `EaseOutCirc(.16)`；停稳后低柄恢复背景、仅高柄保持稳态气泡。
+  - `:191 reduce-motion-shows-and-hides-bubble-immediately`：`SetReduceMotion(true)` 后悬停首帧直接稳态（灰31、非零暗部），下一帧不再补间；移出首帧直接回到背景255。
+- 旧实现的“悬停第一帧即满暗部/移出第一帧即0”无法通过这些中间进度断言。既有全部 `Slider` 命名回归、完整 `go test ./ant -count=1` 与 `go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化，静态截图不显示气泡）。临时探针 `ant/r154_slider_bubble_motion_probe_test.go` 已删，日志 `.audit/r154-*`；静态门禁/API 比对见收尾记录。
+
+### 153.4 仍保留 / 边界
+
+- 本轮只补值气泡整体显隐；箭头没有独立动效，随整个气泡一起缩放淡入/淡出。本地缩放是随 reveal 重算矩形/圆角/箭头顶点并按缩放字号重排文字（不是浏览器对矢量层做连续 transform）；原点取气泡朝手柄的底/顶边中点，未复刻 antd 按箭头坐标/不同 placement 的完整 transform-origin 计算。像素断言仅 Light standard 单柄与 Range 低/高柄切换，Dark/Compact/HighContrast、长数、拖动中快速反向/窗口 resize 同时发生、多显示器缩放未另测；未新增公开选项或改触发条件。
+- Notification content 容器600ms+200ms delay、Menu当前固定inline模式下不适用的几何过渡、ghost退场内容子树、ReduceMotion引擎其它属性边界等旧backlog仍保留；整体 goal 保持 active。

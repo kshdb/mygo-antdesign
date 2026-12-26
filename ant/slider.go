@@ -24,6 +24,14 @@ var sliderStateMotion = ui.Animation{Duration: 200 * time.Millisecond, Ease: int
 // → CSS 默认 ease）；本地 dotP 驱动非激活 dot 的边框颜色插值。
 var sliderDotStateMotion = ui.Animation{Duration: 300 * time.Millisecond, Ease: internal.EaseCSS}
 
+// sliderBubbleMotionIn/Out 对齐 antd Tooltip 的 zoom-big-fast：100ms，入场
+// motionEaseOutCirc、退场 motionEaseInOutCirc；scale 0.8↔1 与 opacity 0↔1
+// 同一条进度（style/motion/zoom.js 的 zoomBigIn/Out、initZoomMotion）。
+var (
+	sliderBubbleMotionIn  = internal.MotionZoomFastIn()
+	sliderBubbleMotionOut = ui.Animation{Duration: 100 * time.Millisecond, Ease: internal.EaseInOutCirc}
+)
+
 // Slider 滑动条（antd Slider）。宽度默认随父容器，可用返回值链式
 // .Style(s.Width(…)) 调整。取值区间默认 0–100（antd 的 min / max
 // 默认值），需要别的区间用共享选项 NumberRange(lo, hi)：
@@ -96,6 +104,22 @@ func sliderHandleHot(x, width float32, v, lo, hi float64, thumb float32) bool {
 	return d <= thumb/2+2
 }
 
+// sliderBubbleProgress 为值气泡维护独立的显隐进度：出现走 MotionZoomFastIn，
+// 消失走 sliderBubbleMotionOut（100ms EaseInOutCirc）；中途反向时 Animated
+// 从当前值接着走，不跳回端点。
+// 退场期间目标虽已为假，进度尚未到0，DrawOver 仍按它继续绘制气泡。
+func sliderBubbleProgress(shown func() bool) *ui.Animated {
+	p := ui.NewAnimated(0, sliderBubbleMotionIn)
+	ui.Watch(shown, func(on, _ bool) {
+		if on {
+			p.Animate(1, sliderBubbleMotionIn)
+		} else if p.Peek() > 0 {
+			p.Animate(0, sliderBubbleMotionOut)
+		}
+	})
+	return p
+}
+
 // sliderValueBubble 在滑轨上方画 antd SliderTooltip 式的当前值气泡（反色底
 // + 反色文字与箭头，沿用仓库 Tooltip 的配色、6px/8px 内边距、圆角 token 和
 // 12×5 三角箭头）。
@@ -103,8 +127,16 @@ func sliderHandleHot(x, width float32, v, lo, hi float64, thumb float32) bool {
 // 底边默认在手柄上方留 8px 间隙。若上方空间不足（气泡顶边会越过窗口顶部），
 // 像 antd Tooltip 的上溢自动调整一样翻到下方，以手柄下缘+8px 为顶边，箭头
 // 也随气泡翻到上方指向手柄；水平同样按 Tooltip 的可视区避让把气泡夹进
-// [0, viewportWidth]（窗口比气泡还窄时贴左，仍会超出窗口右侧）。
-func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, attachBottom, viewportWidth float32) {
+// [0, viewportWidth]（窗口比气泡还窄时贴左，仍会超出窗口右侧）。reveal 是
+// 0..1 的显隐进度：scale=0.8+0.2·reveal，绕朝向手柄的底边/顶边中点缩放，
+// 箭头、圆角、文字与填充的透明度一起跟随。
+func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, attachBottom, viewportWidth, reveal float32) {
+	if reveal <= 0 {
+		return
+	}
+	if reveal > 1 {
+		reveal = 1
+	}
 	font := t.FontSize
 	layout := ui.ShapeText(text, s.FontSize(font), 1e9)
 	padX, padY, gap := t.Space(2), t.Space(1.5), t.Space(2)
@@ -120,20 +152,33 @@ func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, a
 	if b.X < 0 {
 		b.X = 0
 	}
-	inverse := internal.InverseFill(t)
-	p.Fill(b, inverse, t.Radius)
+	scale := 0.8 + 0.2*reveal
 	// antd Tooltip 默认显示箭头（useMergedArrow 的 show 默认 true），SliderTooltip
 	// 未关闭；沿用仓库 Tooltip 的 12×5 三角并让水平位置跟随夹取后的气泡边缘。
 	const half, arrow = float32(6), float32(5)
 	ax := clampF(cx, b.X+half+2, b.X+bw-half-2)
+	// zoom-big：上方 placement 的变换原点在气泡底边中点，翻到下方后在顶边
+	// 中点，气泡朝箭头所在侧收拢。对矩形、箭头顶点与文字做同一缩放。
+	ox, oy := b.X+bw/2, b.Y+bh
+	if flipped {
+		oy = b.Y
+	}
+	tx := func(x float32) float32 { return ox + (x-ox)*scale }
+	ty := func(y float32) float32 { return oy + (y-oy)*scale }
+	draw := ui.Rect{X: tx(b.X), Y: ty(b.Y), W: bw * scale, H: bh * scale}
+	inverse := internal.InverseFill(t).Alpha(reveal)
+	p.Fill(draw, inverse, t.Radius*scale)
 	var tri ui.Path
 	if flipped { // 气泡在下方，箭头在顶边向上指向手柄
-		tri.MoveTo(ax-half, b.Y+1).LineTo(ax+half, b.Y+1).LineTo(ax, b.Y-arrow).Close()
+		tri.MoveTo(tx(ax-half), ty(b.Y+1)).LineTo(tx(ax+half), ty(b.Y+1)).LineTo(tx(ax), ty(b.Y-arrow)).Close()
 	} else { // 气泡在上方，箭头在底边向下指向手柄
-		tri.MoveTo(ax-half, b.Y+bh-1).LineTo(ax+half, b.Y+bh-1).LineTo(ax, b.Y+bh-1+arrow).Close()
+		tri.MoveTo(tx(ax-half), ty(b.Y+bh-1)).LineTo(tx(ax+half), ty(b.Y+bh-1)).LineTo(tx(ax), ty(b.Y+bh-1+arrow)).Close()
 	}
 	p.FillPath(&tri, inverse)
-	p.Text(layout, b.X+padX, b.Y+padY, internal.InverseText(t))
+	if scale != 1 {
+		layout = ui.ShapeText(text, s.FontSize(font*scale), 1e9)
+	}
+	p.Text(layout, draw.X+(draw.W-layout.Width)/2, draw.Y+(draw.H-layout.Height)/2, internal.InverseText(t).Alpha(reveal))
 }
 
 // antSlider 自绘 antd Slider（6.7.2 slider/style）：4px 轨道 colorFillTertiary、
@@ -215,6 +260,16 @@ func antSlider(value *ui.Signal[float64], lo, hi float64, cfg *controlConfig) ui
 		}
 		return 0
 	}, sliderDotStateMotion)
+	bubbleP := sliderBubbleProgress(func() bool {
+		if cfg.disabled {
+			return false
+		}
+		if press.Get() || el.FocusVisible() {
+			return true
+		}
+		return hover.Get() && ptr.Get() >= 0 &&
+			sliderHandleHot(ptr.Get(), el.Bounds().W, value.Get(), lo, hi, thumb)
+	})
 	if cfg.onChg != nil {
 		el.OnChange(cfg.onChg)
 	}
@@ -241,18 +296,6 @@ func antSlider(value *ui.Signal[float64], lo, hi float64, cfg *controlConfig) ui
 		ring := BorderColor(t, t.Accent).Mix(HoverLightColor(t, t.Accent), hp).Mix(s.Palette.Accent, ap)
 		ringW := float32(2) + 0.5*ap
 		size := thumb + (t.Space(3)-thumb)*ap
-		hovered := !cfg.disabled && hover.Peek()
-		// 指针是否落在当前手柄的命中区里（指针 x 相对元素框；手柄中心相对框
-		// 为 thumb/2 + (W-thumb)·frac）。命中区比可见手柄略宽，贴近 antd
-		// handle ::before 的扩展选区。
-		onHandle := false
-		if hovered && ptr.Peek() >= 0 {
-			d := ptr.Peek() - (thumb/2 + (r.W-thumb)*frac)
-			if d < 0 {
-				d = -d
-			}
-			onHandle = d <= thumb/2+2
-		}
 		// antd .ant-slider-handle:hover / :active / :focus：12px、2.5px 主色描边、
 		// 外圈 6px 的 20% 主色光环（slider/style/index.js 的 handle 段，
 		// prepareComponentToken 的 handleSizeHover / handleLineWidthHover /
@@ -281,12 +324,11 @@ func antSlider(value *ui.Signal[float64], lo, hi float64, cfg *controlConfig) ui
 		k := ui.Rect{X: x - size/2, Y: cy - size/2, W: size, H: size}
 		p.Fill(k, s.Palette.Surface, size/2)
 		p.Border(k, ring, ringW, size/2)
-		// antd SliderTooltip：指针悬停在手柄上、按下拖动、或键盘聚焦时，在手柄
-		// 上方显示当前值（tipFormatter 默认是值的字符串）。鼠标只点一下后
-		// 仍保留 :focus 的活动手柄，但 FocusVisible 为假 → 气泡不再停留（同
-		// antd 在 mouseup 后收起 tooltip）。
-		if !cfg.disabled && (onHandle || press.Peek() || el.FocusVisible()) {
-			sliderValueBubble(p, t, formatSliderValue(value.Peek()), x, cy-size/2, cy+size/2, win.Peek().Width)
+		// antd SliderTooltip：指针悬停在手柄上、按下拖动、或键盘聚焦时显示
+		// 当前值；mouseup 后若 FocusVisible 为假便收起。显隐走独立100ms
+		// zoom-big-fast，退场期间进度仍>0，因此继续画最后位置的气泡。
+		if reveal := bubbleP.Peek(); reveal > 0.001 {
+			sliderValueBubble(p, t, formatSliderValue(value.Peek()), x, cy-size/2, cy+size/2, win.Peek().Width, reveal)
 		}
 	})
 	ui.Effect(func() {
@@ -298,6 +340,7 @@ func antSlider(value *ui.Signal[float64], lo, hi float64, cfg *controlConfig) ui
 		hoverP.Get()
 		activeP.Get()
 		dotP.Get()
+		bubbleP.Get()
 		_ = el.FocusVisible()
 		el.Repaint()
 	})
@@ -583,6 +626,14 @@ func rangeSliderTrack(el ui.Element, cfg *controlConfig, t *ui.Theme, low, high 
 		}
 		return 0
 	}, sliderDotStateMotion)
+	bubble0P := sliderBubbleProgress(func() bool {
+		return !cfg.disabled && (hot0.Get() || (pressed.Get() && activeKnob.Get() == 0) ||
+			(keyboardFocus.Get() && activeKnob.Get() == 0))
+	})
+	bubble1P := sliderBubbleProgress(func() bool {
+		return !cfg.disabled && (hot1.Get() || (pressed.Get() && activeKnob.Get() == 1) ||
+			(keyboardFocus.Get() && activeKnob.Get() == 1))
+	})
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		within := !cfg.disabled && focusWithin.Peek()
 		if within {
@@ -659,13 +710,11 @@ func rangeSliderTrack(el ui.Element, cfg *controlConfig, t *ui.Theme, low, high 
 			// antd SliderTooltip（range）：悬停/拖动某柄或键盘聚焦活动柄时显示该柄的值。
 			// 鼠标点击后（keyboardFocus=false、pressed 已释放、hot 由指针决定）气泡
 			// 收起，同 antd mouseup 后 focusOpen 关闭；手柄的 :focus 活动态仍保留。
-			showLow := hot0.Peek() || (pressed.Peek() && activeKnob.Peek() == 0) || (keyboardFocus.Peek() && activeKnob.Peek() == 0)
-			showHigh := hot1.Peek() || (pressed.Peek() && activeKnob.Peek() == 1) || (keyboardFocus.Peek() && activeKnob.Peek() == 1)
-			if showLow {
-				sliderValueBubble(p, t, formatSliderValue(lowV), x0, cy-szAt(a0)/2, cy+szAt(a0)/2, win.Peek().Width)
+			if reveal := bubble0P.Peek(); reveal > 0.001 {
+				sliderValueBubble(p, t, formatSliderValue(lowV), x0, cy-szAt(a0)/2, cy+szAt(a0)/2, win.Peek().Width, reveal)
 			}
-			if showHigh {
-				sliderValueBubble(p, t, formatSliderValue(highV), x1, cy-szAt(a1)/2, cy+szAt(a1)/2, win.Peek().Width)
+			if reveal := bubble1P.Peek(); reveal > 0.001 {
+				sliderValueBubble(p, t, formatSliderValue(highV), x1, cy-szAt(a1)/2, cy+szAt(a1)/2, win.Peek().Width, reveal)
 			}
 		}
 	})
@@ -703,6 +752,8 @@ func rangeSliderTrack(el ui.Element, cfg *controlConfig, t *ui.Theme, low, high 
 		act0P.Get()
 		act1P.Get()
 		dotP.Get()
+		bubble0P.Get()
+		bubble1P.Get()
 		el.Repaint()
 	})
 	return el

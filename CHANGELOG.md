@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 145：Slider/RangeSlider 值气泡补 Tooltip zoom-big-fast 显隐动效（2026-12-27，goal round 145）
+
+- **对照/缺口**：antd6.7.2 Tooltip指定`zoom-big-fast`，zoomBigIn/Out scale .8↔1+opacity 0↔1，100ms、入场EaseOutCirc/退场EaseInOutCirc。旧探针480×190 Light顶留白40 Slider宽360值30：悬停首帧已有669暗像素（稳态701）、移出首帧立即0，无淡入淡出/缩放。
+- **实现/验证**：`ant/slider.go:27-32`气泡入/退场100ms；`:111 sliderBubbleProgress` 用Animated+Watch独立驱动，退场期间继续绘制；`:133 sliderValueBubble`新增reveal，`:155 scale=.8+.2*reveal`绕底/顶中点缩放矩形、圆角、箭头、文字，填充/文字/箭头同步Alpha。单柄`:263/:330`，Range低/高柄`:629/:633/:713/:716`各独立进度，Effect订阅重绘。新`ant/uiux_slider_bubble_motion_test.go:50::TestUIUXSliderValueBubbleZoomFastMotion`3子测PASS：单柄+16/+32ms对齐EaseOutCirc(.16/.32)，首帧bbox30<稳态32；退场+16ms余量对齐1−EaseInOutCirc(.16)并逐帧灰41→63→149→222→243→253→255回背景；Range Tab入场及Right切高柄交叉退/入场；ReduceMotion首帧直达。全部Slider回归、full ant、1556 golden PASS；临时探针删，日志`.audit/r154-*`。
+- **边界**：箭头无独立动效，随整体气泡缩放淡出；文字按缩放字号重排而非矢量层transform，原点取气泡底/顶边中点。像素仅Light standard单/Range低高柄，Dark/Compact/HC、快速反向/resize并发等未测。旧backlog（Notification600ms、Menu无适用几何、ghost、ReduceMotion其它属性）不变，goal active。
+
 ### Round 144：Slider/RangeSlider 值气泡补 Tooltip 箭头（2026-12-27，goal round 144）
 
 - **对照/缺口**：antd6.7.2 Tooltip `useMergedArrow` 的 show 默认 true，SliderTooltip 直接渲染 Tooltip；本地值气泡此前无箭头，Round143明确列未做。旧探针480×140 Light顶留白40、Slider满宽480值54：气泡到y35、手柄从y44起，y36..43无暗像素。
