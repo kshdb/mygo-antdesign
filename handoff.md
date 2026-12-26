@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 147（goal round 147，2026-12-27 06:xx）
+
+- **新缺口**：antd6.7.2 `CopyBtn.js:37-45` 同一operationUnit按钮按copied加copy-success换Check；`typography/style/index.js:59-76`/mixins copy-success及hover colorSuccess；operationUnit transition all300ms缺省ease。旧probe480×120 Light Rowpad20 Paragraph(TextCopyable) bounds168.66..，初始minSum402蓝→点击首帧304绿、Animating=false；旧ui.Show无可见补间。
+- **实现** `ant/typography.go:308 returning` (仅3s到期未顺延时true)；`:321-354 copyBtn(...,from *s.Color)`：nil原样；非nil local arrived false，先from作Text/Hover/Pressed，`s.When(arrived.Get,s.Of(base/hover/pressed))`，`c.After(32ms,arrived.Set(true))`+OnCleanup cancel，既300ms typographyActionMotion Colors做补间。`:379-383`成功from=t.Accent；`:385-392`恢复returning.Peek→from=t.Success→c.Post reset。未改几何/API/3s reset逻辑。
+- **验证** 新`ant/uiux_typography_copy_success_motion_test.go:21::TestUIUXTypographyCopySuccessColorTransition` PASS：初始402无FrameRequested；点击后首帧396，后续Animating中间393→386→377→366→355→345→337→329→settled295..315；3s恢复首Copy帧295..330绿区→中间升→hover链接530..550。既有CopyHover300 test PASS；all Typography/Paragraph回归、full ant PASS、1556 golden无变；probe r156删，日志`.audit/r156-*`。
+- **边界/同步** ui.Show两阶段起点驻留32ms，固定link/success起色不取实时hover/pressed；成功期移指针/键盘/快速重入未测；节点仍随ui.Show换，Dark/Compact/HC未另测，expand/edit未实现。旧backlog不变，goal active。本轮start0 0；收尾gates/push核实。
+
 ### Round 146（goal round 146，2026-12-27 05:xx）
 
 - **新缺口**：antd6.7.2 `card/style/index.js:81-123` Card actions li默认colorTextDescription，li>span bare text hover colorPrimary transition color200ms(缺省CSS ease)；a:not(btn)/direct icon同理。本地CardActionsEach cell原无文本色/hover/过渡。旧probe480×240 Light padding24 Card360：CardActionsEach(ui.Text编辑, ant.Icon(Setting,16))，hover前后/96/停稳同色、Animating=false。

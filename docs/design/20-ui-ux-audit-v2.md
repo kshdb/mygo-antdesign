@@ -1961,6 +1961,8 @@
 - 只补 operationUnit 的 hover 颜色 300ms；本库未实现 Typography 展开/折叠/编辑操作按钮，也未改链接下划线、focus 文字色等 operationUnit 其余属性；复制成功后 `ui.Show` 仍直接换 Check 节点（Success 三态一致，无可见颜色补间）。
 - MyGo ReduceMotion 仅让 moves（Pose/Position/Size）直达，Colors 仍平滑（既有边界）。Steps `current` 颜色过渡已由 Round 76（§84）补齐、Upload list.js 文件图标/`picture.js:181` 图标 hover、Table expand 图标旋转已由 Round 75（§83）补齐、Table 其余 transition、Menu 几何、Notification 600ms/200ms 列表容器高度、MyGo ghost 退场内容子树、成功/Steps 渐变与逐控件“交互 / 精致感”等旧 backlog 不变；整体 goal 保持 active。
 
+> **后续（Round147 §155）：** 复制成功/3秒恢复的 Copy↔Check 按钮已补旧态→新态300ms颜色补间；展开/编辑/折叠操作按钮仍未实现，颜色起点为固定链接/success 而非实时悬停色。
+
 ## 83. Round 75：Table 展开箭头 300ms ease-out 旋转（持久 Animated angle）（2026-12-26，goal round 75）
 
 ### 83.1 对照与缺口
@@ -3698,3 +3700,28 @@
 
 - 本轮只覆盖能逐格包裹的 `CardActionsEach` 的裸文本/默认继承色图标动作；旧 `CardActions(fn)`（整个底栏一个闭包，不能逐项识 hover）不整体变色；显式提供自身颜色的 Button/Icon 仍走各自 hover 规则；`card-meta`、CardGrid 仍未迁移。像素断言仅 Light standard 480×240 的纯文本与内置 Setting 图标，Dark/Compact/HighContrast、disabled/自定义颜色/长文案/混合 Button 未逐像素测；无新导出。
 - 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline模式无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性）不变；整体 goal 保持 active。
+
+## 155. Round 147：Typography 复制成功/3秒恢复补300ms颜色过渡（2026-12-27，goal round 147）
+
+### 155.1 对照与缺口
+
+- antd 6.7.2 `typography/CopyBtn.js:37-45` 在 copied 时给**同一** `operationUnit` 按钮加 `copy-success` 类并把 CopyOutlined 换成 CheckOutlined；`typography/style/index.js:59-76` / `mixins.js:250-...` 的 copy-success 态及 hover 都用 `colorSuccess`，而 Round118 已核对的 `operationUnit` 声明 `transition: all 300ms`（`motionDurationSlow`，缺省 CSS ease）。所以点击成功时颜色应从 colorLink（实际悬停时 colorLinkHover）沿300ms补间到 colorSuccess；3秒到期去类再从 success 补间回链接色。
+- **旧探针**（480×120 Light，Row padding20，`ant.Paragraph("订单号 202411260001", ant.TextCopyable())`，初始按钮 bounds `{X168.66,Y23,W16,H16}`）：初始按钮笔画主轴 minSum=402；点击后 Check 按钮首帧立刻变成功绿 **304、Animating=false**，之后一直304，没有蓝色/中间色。旧 `ui.Show` 直接替换分支，既无成功方向的 colorLink→success，也无恢复方向的 success→link。
+
+### 155.2 实现
+
+- `ant/typography.go:308` 增 `returning` 信号，只在3秒成功态到期且未被新点击顺延时置真（`:371-374` 先 `returning.Set(true)` 再 `copied.Set(false)`）。它让普通分支只在恢复时以成功绿为起点；首屏挂载 `returning=false`，仍直接链接色，不误播回程。
+- `:321-354` 的 `copyBtn` 增一个可选 `from *s.Color`：nil 时保持原 `TextColor(base)/Hover(hover)/Pressed(pressed)`与 `typographyActionMotion` Colors；非 nil 时建本地 `arrived` 信号，先以 `from` 作为三态颜色，`s.When(arrived.Get,s.Of(目标 base/hover/pressed))` 在稍后目标切换，沿用300ms EaseCSS Colors 过渡；`c.After(32ms, arrived.Set(true))` 并登记清理取消。
+- `:379-383` 成功分支传 `from=t.Accent`；图标、文案/朗读名、3秒计时和 hover/pressed 目标仍走既有逻辑。`:385-392` 恢复的普通分支若 `returning.Peek()` 为真传 `from=t.Success`，并用 `c.Post` 复位 `returning`；其它情况传 nil。按钮几何/尺寸/圆角/无下划线、裁剪板与提示文案、3秒重置/顺延规则、API 均未改。
+
+### 155.3 验证
+
+- 新增 `ant/uiux_typography_copy_success_motion_test.go:21::TestUIUXTypographyCopySuccessColorTransition`，全 PASS：
+  - 初始普通按钮 minSum=402（colorLink蓝），`FrameRequested=false`，没有误播；点击后成功按钮已出现，首帧仍为链接蓝396（允许390..410），随后 `Animating=true` 并经过中间值 `393→386→377→366→355→345→337→329…`，停稳成功绿在295..315。
+  - 指针留在按钮上等3秒到期：Copy 标签重现的首帧仍处成功绿区间295..330；之后颜色逐帧经中间值升高，停稳回到悬停链接色 minSum 530..550。正式断言包含成功/恢复两向各至少一个非端点中间色。
+  - 既有 `TestUIUXTypographyCopyHoverColorTransition` 仍 PASS（初始 colorLink→hover→移出回程与300ms曲线未回归）。全部 Typography/Paragraph 命名测试、完整 `go test ./ant -count=1`、1556 golden PASS（静态无变化）；临时探针 `ant/r156_typography_copy_success_probe_test.go` 已删，日志 `.audit/r156-*`；静态门禁见收尾记录。
+
+### 155.4 仍保留 / 边界
+
+- 这是本地对 `ui.Show` 分支替换的两阶段适配：新旧色起点先画32ms再切换目标，因此比 antd 同按钮立即开始的曲线多一小段旧色驻留；起点用固定的 colorLink/success，不取点击瞬间真实 hover/pressed 色。恢复分支置于指针仍在按钮上的悬停场景；指针在成功态期间移开、键盘触发、快速重入等未逐像素测。颜色过渡不改变 Check/Copy 图标替换时点或其它操作单元；Dark/Compact/HighContrast 未另测，展开/折叠/编辑操作按钮仍未实现。无新 API，3秒时长不变。
+- 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性）仍保留；整体 goal 保持 active。

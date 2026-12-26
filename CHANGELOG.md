@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 147：Typography 复制成功/3秒恢复补300ms颜色过渡（2026-12-27，goal round 147）
+
+- **对照/缺口**：antd6.7.2 CopyBtn.js:37-45 同一operationUnit按钮按copied加copy-success类并换Check；copy-success及hover均colorSuccess，operationUnit transition all300ms ease。本地ui.Show直接换分支。旧probe480×120 Light Paragraph(TextCopyable)：初始蓝sum402，点击首帧即成功绿304、Animating=false且无中间色。
+- **实现/验证**：`ant/typography.go:308` returning仅到期恢复置真；`:321-354 copyBtn` 增可选from，先以旧色挂载，s.When(arrived.Get)在`c.After(32ms)`后切目标，沿用300ms EaseCSS Colors；成功`:379-383` from=Accent，恢复`:385-392` from=Success。新`ant/uiux_typography_copy_success_motion_test.go:21::TestUIUXTypographyCopySuccessColorTransition` PASS：首屏402无帧；点击首帧396，随后393→386→377→366→355→345→337→329→停稳304；3秒恢复首帧绿区→中间值→悬停链接530..550；既有hover测试/所有Typography/ full ant/1556 golden PASS。探针删，日志`.audit/r156-*`。
+- **边界**：ui.Show两阶段适配有32ms旧色起点驻留，起点固定色非实时悬停/pressed；未测成功期移指针/键盘触发/快速重入；图标节点仍随分支替换；Dark/Compact/HC未另测；展开/编辑未实现。旧backlog不变，goal active。
+
 ### Round 146：CardActionsEach 裸文本/图标动作补 hover 主色与200ms颜色过渡（2026-12-27，goal round 146）
 
 - **对照/缺口**：antd6.7.2 card/style/index.js:81-123 的 actions li 默认colorTextDescription；裸文本/icon hover colorPrimary，transition color200ms缺省ease。旧探针480×240 Light Card360中纯文本动作hover前后/96ms/停稳RGB相同、Animating=false。

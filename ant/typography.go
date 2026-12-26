@@ -303,6 +303,9 @@ func withCopyAction(build func() ui.Element, cfg *paraConfig, text string) ui.El
 	// copied 驱动图标 / 提示在「复制」与「复制成功」两态间切换；until 记录本次
 	// 反馈的截止时刻（普通局部变量，只在处理器与定时回调里读写）。
 	copied := ui.NewSignal(false)
+	// returning 只在成功态到期恢复普通态时置真：普通分支据此从成功绿起步，
+	// 首次正常挂载仍直接链接色，不误播回程。
+	returning := ui.NewSignal(false)
 	var until time.Time
 	var cancel func()
 	ui.OnCleanup(func() {
@@ -315,19 +318,42 @@ func withCopyAction(build func() ui.Element, cfg *paraConfig, text string) ui.El
 		// 文本不 Grow：antd 的复制图标是行内操作，紧跟文本末尾（margin-inline-start
 		// 4px），撑满会把图标推到容器最右端、与文本相隔大半行。
 		build()
-		copyBtn := func(tip, svg string, base, hover, pressed s.Color) {
+		copyBtn := func(tip, svg string, base, hover, pressed s.Color, from *s.Color) {
 			Tooltip(tip, func() {
-				btn := ui.ButtonBase().Style(
+				attrs := []s.Attr{
 					s.Width(t.Space(4)),
 					s.Height(t.Space(4)),
 					s.Radius(t.Radius),
 					s.Align(s.Center),
 					s.Justify(s.Center),
-					s.TextColor(base),
-					s.Hover(s.TextColor(hover)),
-					s.Pressed(s.TextColor(pressed)),
-					ui.Animate(&ui.Transition{Animation: typographyActionMotion, Colors: true}),
-				).Label(tip)
+				}
+				if from == nil {
+					attrs = append(attrs,
+						s.TextColor(base),
+						s.Hover(s.TextColor(hover)),
+						s.Pressed(s.TextColor(pressed)),
+					)
+				} else {
+					// antd 的 copy-success 是同一 operationUnit 按钮上的类切换：
+					// 复制成功时链接色沿300ms过渡到 success。本地两态用 ui.Show
+					// 交换节点（每分支重建），先以旧链接色挂载，32ms 后再切换成
+					// success 目标，由既有 Colors Transition 做补间。
+					arrived := ui.NewSignal(false)
+					attrs = append(attrs,
+						s.TextColor(*from),
+						s.Hover(s.TextColor(*from)),
+						s.Pressed(s.TextColor(*from)),
+						s.When(arrived.Get, s.Of(
+							s.TextColor(base),
+							s.Hover(s.TextColor(hover)),
+							s.Pressed(s.TextColor(pressed)),
+						)),
+					)
+					cancelArrive := c.After(32*time.Millisecond, func() { arrived.Set(true) })
+					ui.OnCleanup(cancelArrive)
+				}
+				attrs = append(attrs, ui.Animate(&ui.Transition{Animation: typographyActionMotion, Colors: true}))
+				btn := ui.ButtonBase().Style(attrs...).Label(tip)
 				btn.Children(func() { Icon(svg, IconSizeDIP(t.Space(3.5))) })
 				// 写入剪贴板并进入「复制成功」态；3 秒后恢复（期间再次点击会顺延）。
 				btn.OnClick(func() {
@@ -343,6 +369,7 @@ func withCopyAction(build func() ui.Element, cfg *paraConfig, text string) ui.El
 					}
 					cancel = c.After(3*time.Second, func() {
 						if !c.Now().Before(until) {
+							returning.Set(true)
 							copied.Set(false)
 						}
 					})
@@ -351,10 +378,17 @@ func withCopyAction(build func() ui.Element, cfg *paraConfig, text string) ui.El
 		}
 		ui.Show(copied, func() {
 			base, hover, pressed := copyActionColors(t, true)
-			copyBtn(loc().CopySuccess, Check, base, hover, pressed)
+			from := t.Accent
+			copyBtn(loc().CopySuccess, Check, base, hover, pressed, &from)
 		}, func() {
 			base, hover, pressed := copyActionColors(t, false)
-			copyBtn(loc().Copy, Copy, base, hover, pressed)
+			if returning.Peek() {
+				from := t.Success
+				copyBtn(loc().Copy, Copy, base, hover, pressed, &from)
+				c.Post(func() { returning.Set(false) })
+			} else {
+				copyBtn(loc().Copy, Copy, base, hover, pressed, nil)
+			}
 		})
 	})
 	return row
