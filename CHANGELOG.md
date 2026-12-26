@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 144：Slider/RangeSlider 值气泡补 Tooltip 箭头（2026-12-27，goal round 144）
+
+- **对照/缺口**：antd6.7.2 Tooltip `useMergedArrow` 的 show 默认 true，SliderTooltip 直接渲染 Tooltip；本地值气泡此前无箭头，Round143明确列未做。旧探针480×140 Light顶留白40、Slider满宽480值54：气泡到y35、手柄从y44起，y36..43无暗像素。
+- **实现/验证**：`ant/slider.go:127-135 sliderValueBubble` 沿用本地Tooltip 12×5三角，轴心 clamp 到最终气泡边缘内；正常朝下，顶部翻转后朝上，反色填充、不占布局/不改API。修后探针正常y36..39暗部宽8→6→3→1中心x237；翻转y19..23宽1→3→5→7→9。新`ant/uiux_slider_bubble_arrow_test.go:77::TestUIUXSliderValueBubbleArrow` 4叶测PASS（单柄居中/ Range低高柄夹边/ 顶部翻转）；既有气泡/翻转/夹取/焦点/halo全PASS；`ant/uiux_button_test.go:263-272` 更新为允许翻转到下方的反色箭头暗像素、仍拒绝原生浅蓝焦环。full ant PASS、1556 golden无变；临时探针删，日志`.audit/r153-*`。
+- **边界**：仅值气泡的简化12×5三角，无antd16px圆角箭头细节/阴影/其它浮层箭头/独立动画；像素Light standard两位数聚焦场景。旧backlog（Notification600ms、Menu当前无适用状态的几何、ghost、ReduceMotion等）不变，goal active。
+
 ### Round 143：Slider/RangeSlider 值气泡左右边界的水平夹取（2026-12-27，goal round 143）
 
 - **边界修复**：antd Tooltip 默认 `autoAdjustOverflow=true`，`_util/placements.js` 对 top 使用数值 `shiftX`/`adjustY`；rc-trigger3.10.1 `useAlign.js:414-428` 把弹层左右缘夹进可视区。本地 Round142 修了顶部翻转但 X 仍无约束；旧480×140 Light探针（顶留白40，Slider满宽480）值0/100气泡 bbox仅17/24px并触边，值50居中32px；修复后值0/100恢复24/39px完整、值50不变。

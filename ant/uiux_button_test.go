@@ -260,12 +260,15 @@ func TestUIUXRangeSliderKeyboardFocusVisible(t *testing.T) {
 	if px := haloAt(after, cx1); isHalo(px) {
 		t.Errorf("Tab 只聚焦低柄时高柄 (+9,0)=%v 不应有 halo（两柄同亮未修）", px)
 	}
-	// 原生的 MyGo 焦点环括号（3px 宽 + 1px 外扩）不能再从根矩形上下露出：
-	// 下方 3px 处必须是背景（气泡只在上方）；上方 4px 处不能是 antd 的浅蓝
+	// 原生的 MyGo 焦点环括号（3px 宽 + 1px 外扩）不能再从根矩形上下露出。
+	// 此视图顶留白仅24px，低柄气泡按 Round142 的上溢规则翻到下方、Round143
+	// 的箭头再从气泡顶伸进根下方间隙，所以这里允许背景或反色暗像素；其它
+	// 颜色（尤其原生浅蓝括号）仍拒绝。上方4px处同样不能是 antd 的浅蓝
 	// primaryBorder 括号（气泡是深色反色底，允许存在）。
 	for _, cx := range []int{cx0, cx1} {
-		if px := after.RGBAAt(cx, int(r.Y+r.H)+3); px != bg {
-			t.Errorf("RangeSlider 焦点态根矩形下方 y=+3 仍有原生焦点环残留 %v（背景 %v）", px, bg)
+		px := after.RGBAAt(cx, int(r.Y+r.H)+3)
+		if px != bg && (px.R >= 120 || px.G >= 120 || px.B >= 120) {
+			t.Errorf("RangeSlider 焦点态根矩形下方 y=+3 出现背景/反色气泡以外的像素 %v（背景 %v）", px, bg)
 		}
 	}
 	if px := after.RGBAAt(cx0, int(r.Y)-4); px != bg && px.B > px.R+20 && px.G > 180 {

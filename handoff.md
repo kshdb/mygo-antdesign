@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 144（goal round 144，2026-12-27 05:xx）
+
+- **新缺口**：antd6.7.2 `tooltip/hook/useMergedArrow.js:2-13` show默认true，`tooltip/index.js:78-79,178`传showArrow，`slider/SliderTooltip.js:32-37`直接渲染Tooltip未关；本地值气泡无箭头，Round143列边界。旧探针480×140 Light paddingTop40 Slider满宽480 range10..99值54 Tab：root{0,40,480,20}，别处暗色气泡到y35、手柄从y44起，gap y36..43全空。
+- **实现** `ant/slider.go:107 sliderValueBubble`，`:113 flipped`，`:127-135`反色12×5三角同overlay.go Tooltip口径；轴心`:128 clampF(cx,b.X+8,b.X+bw-8)`；正常底边在bubble底内侧、尖向下5px，翻转在气泡顶内侧、尖向上。画在文字前、无布局/命中；尺寸/圆角/色/字/显隐条件/API不变。修后probe正常y36..39暗部宽8,6,3,1中心237（尖到手柄4px）；flip y19..23宽1,3,5,7,9气泡顶24。
+- **验证** 新`ant/uiux_slider_bubble_arrow_test.go:77::TestUIUXSliderValueBubbleArrow`4叶测PASS：`:107`单居中朝下对齐cx；`:128/:141`Range10/99左右边夹取朝下arrow均在bubble bbox内；`:163`顶部翻后朝上，宽度向下递增。既有Range焦点`uiux_button_test.go:263-272`改：该视图Top pad24，Round142已翻bubble below(y48)，新arrow向上下方顶插y+3，允许bg或反色暗像素仍拒绝浅蓝原生环。既有气泡/翻/夹/焦点/halo PASS；full ant PASS、1556 golden PASS无变，临时探针`r153_slider_arrow_probe_test.go`删，日志`.audit/r153-*`。
+- **边界/同步** 仅值气泡简化12×5三角，不是antd16px圆角箭头；无阴影/独立动效/其它浮层箭头/Tooltip整栈；像素Light standard两位10..99聚焦。复核Menu inline SubMenu动画早已落地，当前Sidebar固定inline展开无collapsed/horizontal几何目标；Notification content600+200delay、ghost、ReduceMotion等旧backlog仍在，goal active。本轮start0 0；收尾push核实。
+
 ### Round 143（goal round 143，2026-12-27 05:xx）
 
 - **新边界**：antd Tooltip默认autoAdjustOverflow=true，placements top left shiftX numeric+adjustY；rc-trigger3.10.1 useAlign.js:414-428将popup左右缘夹回visibleRegion。Round142 bubble X仍 cx-bw/2 无约束；旧480×140 Light顶padding40 SliderFill480值0/50/100暗部bbox 0..16(17px)/224..255(32)/456..479(24) 触边；修后0..23(24)/224..255(32)/441..479(39)。

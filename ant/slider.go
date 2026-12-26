@@ -97,19 +97,21 @@ func sliderHandleHot(x, width float32, v, lo, hi float64, thumb float32) bool {
 }
 
 // sliderValueBubble 在滑轨上方画 antd SliderTooltip 式的当前值气泡（反色底
-// + 反色文字，沿用仓库 Tooltip 的配色与 6px/8px 内边距、圆角 token；无箭头）。
+// + 反色文字与箭头，沿用仓库 Tooltip 的配色、6px/8px 内边距、圆角 token 和
+// 12×5 三角箭头）。
 // cx 是活动手柄中心 x，attachTop/attachBottom 是手柄上下缘的窗口坐标；气泡
 // 底边默认在手柄上方留 8px 间隙。若上方空间不足（气泡顶边会越过窗口顶部），
-// 像 antd Tooltip 的上溢自动调整一样翻到下方，以手柄下缘+8px 为顶边；
-// 水平同样按 Tooltip 的 adjustX 把气泡夹进 [0, viewportWidth]（窗口比气泡
-// 还窄时贴左，仍会超出窗口右侧，保持与窗口边界相邻）。
+// 像 antd Tooltip 的上溢自动调整一样翻到下方，以手柄下缘+8px 为顶边，箭头
+// 也随气泡翻到上方指向手柄；水平同样按 Tooltip 的可视区避让把气泡夹进
+// [0, viewportWidth]（窗口比气泡还窄时贴左，仍会超出窗口右侧）。
 func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, attachBottom, viewportWidth float32) {
 	font := t.FontSize
 	layout := ui.ShapeText(text, s.FontSize(font), 1e9)
 	padX, padY, gap := t.Space(2), t.Space(1.5), t.Space(2)
 	bw, bh := layout.Width+2*padX, layout.Height+2*padY
 	b := ui.Rect{X: cx - bw/2, Y: attachTop - gap - bh, W: bw, H: bh}
-	if b.Y < 0 {
+	flipped := b.Y < 0
+	if flipped {
 		b.Y = attachBottom + gap
 	}
 	if b.X+bw > viewportWidth {
@@ -118,7 +120,19 @@ func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, a
 	if b.X < 0 {
 		b.X = 0
 	}
-	p.Fill(b, internal.InverseFill(t), t.Radius)
+	inverse := internal.InverseFill(t)
+	p.Fill(b, inverse, t.Radius)
+	// antd Tooltip 默认显示箭头（useMergedArrow 的 show 默认 true），SliderTooltip
+	// 未关闭；沿用仓库 Tooltip 的 12×5 三角并让水平位置跟随夹取后的气泡边缘。
+	const half, arrow = float32(6), float32(5)
+	ax := clampF(cx, b.X+half+2, b.X+bw-half-2)
+	var tri ui.Path
+	if flipped { // 气泡在下方，箭头在顶边向上指向手柄
+		tri.MoveTo(ax-half, b.Y+1).LineTo(ax+half, b.Y+1).LineTo(ax, b.Y-arrow).Close()
+	} else { // 气泡在上方，箭头在底边向下指向手柄
+		tri.MoveTo(ax-half, b.Y+bh-1).LineTo(ax+half, b.Y+bh-1).LineTo(ax, b.Y+bh-1+arrow).Close()
+	}
+	p.FillPath(&tri, inverse)
 	p.Text(layout, b.X+padX, b.Y+padY, internal.InverseText(t))
 }
 

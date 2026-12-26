@@ -3611,3 +3611,33 @@
 ### 151.4 仍保留 / 边界
 
 - 本轮只补 Slider/RangeSlider 值气泡相对**窗口内容边界**的水平夹取；不处理父级 ScrollView/裁切容器的局部溢出、顶/底同时溢出的最优选择、Tooltip的箭头/边距/完整 DOM 传感器与自定义 tipFormatter，也不改变气泡内容或显示触发条件。窗口宽度用 `win.Peek().Width` 在绘制时读取；Tester.Resize 已覆盖480→420，但多显示器缩放/zoom 变更等未另测。若窗口本身比气泡更窄，当前策略是贴左（右侧仍可能超出）。像素断言仅 Light standard、两位数区间10..99的单/双 Slider，不逐测 Dark/Compact/HighContrast、负值/长数字/三位的极端文本或拖动中跨越边界的动画；旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+> **后续（Round144 §152）：** 值气泡现已补反色三角箭头；仍不复刻 antd 完整圆角箭头/整枚 Tooltip 的边距与 DOM 传感器。
+
+## 152. Round 144：Slider/RangeSlider 值气泡补 Tooltip 箭头（2026-12-27，goal round 144）
+
+### 152.1 对照与缺口
+
+- antd 6.7.2 `tooltip/index.js:78-79,178` 把 `useMergedArrow` 的结果传给 `showArrow`；`tooltip/hook/useMergedArrow.js:2-13` 的 `show` 在 `arrow`/context arrow 都未指定时默认 **true**。`slider/SliderTooltip.js:32-37` 直接渲染 Tooltip 且未传 `arrow:false`，Slider 的 `tooltipProps` 默认也不含该关闭项；因此 antd Slider 值气泡默认有箭头。仓库既有 `Tooltip` 已在 `ant/overlay.go:84-120` 用 DrawOver 画 12×5 的三角箭头，但 `sliderValueBubble` 此前只有反色圆角矩形和文字，Round143 §151.4 也把箭头列为未做边界。
+- **旧探针**（480×140 Light；Column `Padding(40,0,0,0)`，Slider Width Fill=480，NumberRange(10,99)，值54；Tab 聚焦后 root `{X:0,Y:40,W:480,H:20}`）：活动手柄 x=237，气泡暗色本体到 y35，手柄从 y44 起，**y36..43 完全为空**，没有指向手柄的箭头。查看 `.audit/r153-slider-arrow-probe-before.log`。
+
+### 152.2 实现
+
+- `ant/slider.go:107` 的 `sliderValueBubble` 保留全部既有定位/配色/文字；`:113` 记下 `flipped := b.Y < 0`。水平夹取完成、气泡本体绘制后，`:127` 按仓库 Tooltip 同口径取 `half=6, arrow=5`，`:128` 以 `clampF(cx, b.X+half+2, b.X+bw-half-2)` 取箭头中心，避免边缘夹取后的箭头伸出气泡或被窗口裁掉。
+- `:131-135` 用反色 fill 画三角：正常在上方时底边在气泡下缘内侧、尖端向下 5px；顶部翻转到下方时底边在气泡上缘内侧、尖端向上指向手柄。箭头先于文字绘制、无命中/布局占位、不改变气泡尺寸、圆角、颜色、文字、显示条件或公开 API；所有单 Slider 与 RangeSlider 低/高柄调用共用同一实现。
+- **同一探针修复后**：正常态 y36..39 出现暗部，逐行宽度 `8→6→3→1`，中心均 x=237，尖端到手柄上缘仍留 4px；贴顶翻转态（无 padding，root y0..20）在气泡 y24 之前出现 y19..23 的 `1→3→5→7→9`，从指向手柄的尖端向气泡底边张开。查看 `.audit/r153-slider-arrow-probe-after.log`。
+
+### 152.3 验证
+
+- 新增 `ant/uiux_slider_bubble_arrow_test.go:77::TestUIUXSliderValueBubbleArrow`，叶子子测全 PASS：
+  - `:107 single-slider-arrow-points-down-at-handle`：居中值54正常态下方箭头3–6行、向手柄收窄、中心对齐 x=237。
+  - `:128 range-slider-clamped-edges-keep-down-arrows-inside-bubble`（`:141` 低端10 / 高端99）：两个被窗口左右夹取的气泡都有朝下箭头，暗像素全部留在气泡 bbox 内，未越窗或伸出圆角矩形。
+  - `:163 flipped-bubble-at-window-top-arrow-points-up`：窗口顶部翻转后箭头上指，宽度向下递增且中心对齐手柄。
+  - `sliderArrowDarkRows`/`checkSliderArrowTail`/`checkSliderArrowCentered` 用既有 RGB<120 反色阈值与逐行宽度/中心断言；旧实现箭头尾部无暗像素，必失败。
+- 既有 `TestUIUXRangeSliderKeyboardFocusVisible` 的 y+3 旧注释称“气泡只在上方”：该视图顶留白只有 `Space(6)=24px`，Round142 后低柄气泡本已翻到下方（顶端 y48），新箭头从下方气泡顶伸入 y+3 间隙。现将 `ant/uiux_button_test.go:263-272` 的断言改为允许背景或反色暗像素，仍拒绝原生浅蓝焦点环；没有放宽到任意非背景色。
+- 新箭头4个叶子子测、既有 Slider/RangeSlider 顶部翻转、水平夹取、气泡显隐/活动柄、键盘焦点、halo 过渡均 PASS；完整 `go test ./ant -count=1` PASS，`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化：静态图不显示悬停/聚焦气泡）。临时探针 `ant/r153_slider_arrow_probe_test.go` 已删，日志 `.audit/r153-*`。
+
+### 152.4 仍保留 / 边界
+
+- 本轮只给 Slider/RangeSlider 值气泡补了箭头且沿用本地 Tooltip 的 **12×5 等腰三角形**与反色填充；antd `theme/themes/seed.js:56` 的 `sizePopupArrow=16` 是带圆角的箭头，本地未复刻其圆角/描边/阴影，也不实现完整 Tooltip 的边距/DOM 传感器/自定义 tipFormatter 或其它浮层箭头。无箭头淡入/独立过渡；像素断言仅 Light standard、两位数 10..99、键盘聚焦的居中/贴顶翻转/左右夹取场景，Dark/Compact/HighContrast、多字符长数、拖动中跨边界及多显示器 zoom 未另测。
+- 审查时复核旧 Menu 待办：inline SubMenu 的高度/透明度/箭头动画在本轮之前已落地，当前 Sidebar 是固定 inline 展开，没有 antd 的 inlineCollapsed/横向几何变化目标，未新增无触发对象的 padding/图标过渡。Notification content 容器 600ms+200ms delay、ghost 退场内容子树、ReduceMotion 引擎限制等旧 backlog 仍保留；整体 goal 保持 active。
