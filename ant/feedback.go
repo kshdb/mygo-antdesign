@@ -269,6 +269,7 @@ type modalConfig struct {
 	width           float32              // 面板宽度（主题单位数，默认 130 = antd 520px）
 	dangerOk        bool                 // 确认按钮用危险色（ConfirmDanger）
 	confirm         bool                 // Confirm：antd Modal.confirm 布局（无 header/关闭按钮，icon + title + content）
+	confirmType     Status               // Confirm 左侧图标类型（ConfirmType）；零值同 Warning
 	autoFocusButton ConfirmAutoFocusKind // Confirm 初始焦点按钮；零值同 Ok
 }
 
@@ -302,6 +303,25 @@ func ModalWidth(units float32) ModalOption { return func(c *modalConfig) { c.wid
 // ConfirmDanger 确认按钮用危险色（antd Modal.confirm 的
 // okButtonProps danger）：删除等破坏性操作的确认框请开它。
 func ConfirmDanger() ModalOption { return func(c *modalConfig) { c.dangerOk = true } }
+
+// ConfirmType 设置确认框左侧图标类型（antd Modal.info / success / error /
+// warning 的 Filled 图标）：StatusInfo 为信息圆、StatusSuccess 为勾圆、
+// StatusError 为叉圆、StatusWarning 为感叹号圆。颜色分别用对应语义色
+// （Info 用主色，与 antd colorInfo 同向）；零值/未知值回退 StatusWarning，
+// 与 Modal.confirm 默认的 ExclamationCircleFilled/warning 色一致。只对
+// ant.Confirm 生效，普通 ant.Modal 忽略；不改标题/正文/按钮/布局。
+func ConfirmType(typ Status) ModalOption { return func(c *modalConfig) { c.confirmType = typ } }
+
+// confirmGlyphType 把 ConfirmType 的零值/未知值归一到 antd Modal.confirm
+// 默认的 warning 图标，避免 alertGlyph 的 default 分支误画 info。
+func confirmGlyphType(typ Status) Status {
+	switch typ {
+	case StatusInfo, StatusSuccess, StatusWarning, StatusError:
+		return typ
+	default:
+		return StatusWarning
+	}
+}
 
 // ConfirmAutoFocusKind 选择确认框打开时的初始焦点（antd Modal.confirm 的
 // autoFocusButton：'ok' / 'cancel' / null）。
@@ -492,7 +512,8 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 								style.MarginTop(t.Space(0.25)), // 与标题行居中：modalTitleHeight 24 − icon 22
 							)
 							badge.Children(func() {
-								alertGlyph(StatusWarning, alertColor(t, StatusWarning), t.Space(5.5))
+								glyphType := confirmGlyphType(cfg.confirmType)
+								alertGlyph(glyphType, alertColor(t, glyphType), t.Space(5.5))
 							})
 							para := ui.Column().Style(style.Grow(1), style.Gap(t.Space(2)))
 							para.Children(func() {

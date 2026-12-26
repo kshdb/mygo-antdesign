@@ -3514,3 +3514,30 @@
 ### 147.4 仍保留 / 边界
 
 - 本轮只修 `ConfirmAutoFocusCancel + ModalShowCancel(false)` 的初始焦点回退，不改变其它三态结果、默认 Confirm 的 OK 焦点、普通 Modal 的整面板焦点、公开 API/示例/API 基线、宽度/布局/颜色/动效/回调。像素与环断言只覆盖 Light standard 520×420 默认 Confirm 内容；Dark/Compact/HighContrast、ConfirmDanger、ConfirmAutoFocusNone+隐藏取消、长文/多层、鼠标打开此隐藏取消组合未另写像素测。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 148. Round 140：Confirm 类型图标 `ConfirmType`（info / success / error / warning）（2026-12-27，goal round 140）
+
+### 148.1 对照与缺口
+
+- antd 6.7.2 `modal/ConfirmDialog.js:53-69` 按 `type` 选默认 Filled 图标：`'info'`→InfoCircleFilled、`'success'`→CheckCircleFilled、`'error'`→CloseCircleFilled，其余（`'warning'`/`'confirm'`）→ExclamationCircleFilled；`modal/confirm.js:129-153` 的 warning/info/success/error/confirm 静态封装分别传对应 type。`modal/style/confirm.js:84-94` 给 `body > icon` 按语义上色：error→colorError、warning/confirm→colorWarning、info→colorInfo、success→colorSuccess（默认 theme colorInfo 与 primary/Accent 同值）。antd 图标 22px（fontHeight），有标题时与24px标题行居中对齐。
+- **旧本地缺口**：`ant.Confirm` 固定 `alertGlyph(StatusWarning, alertColor(t, StatusWarning), t.Space(5.5))`（warning 色感叹号圆），没有选择类型的 API；因此 Modal.info/success/error 那三种常见确认框的语义图标和颜色全部缺失，调用方即使写“发布成功”“确认删除结果”也只能用 warning。现有 `alertGlyph` 已支持 StatusInfo/Success/Error/Warning 四种 Filled 圆图标（Alert 在用），故本轮复用，不另画图标/不引入新资源。
+
+### 148.2 实现
+
+- `ant/feedback.go:272` 的 `modalConfig` 增 `confirmType Status`（零值同 Warning）。`:310-314` 新增导出选项：
+
+  ```go
+  func ConfirmType(typ Status) ModalOption { ... c.confirmType = typ }
+  ```
+
+  godoc 明确只作用于 `ant.Confirm`，普通 Modal 忽略。`:317-325` 私有 `confirmGlyphType` 把 StatusInfo/Success/Warning/Error 保留、零值/未知值回退 `StatusWarning`，避免落入 `alertGlyph` 的 default（info）分支。`:515-516` 的 Confirm badge 改为 `glyphType := confirmGlyphType(cfg.confirmType); alertGlyph(glyphType, alertColor(t, glyphType), t.Space(5.5))`：Info 用 Accent/Primary（antd colorInfo 同向）、Success/Warning/Error 分别主题 Success/Warning/Error。22px 图标、24px 标题行对齐、布局/间距/按钮/危险色/焦点/动效/回调均未改。
+- `samples/feedback/demo.go:671-674` 的破坏性“删除项目”示例在 ConfirmDanger + Cancel 焦点基础上改用 `ConfirmType(ant.StatusError)`，演示红叉 Error 语义图标（只影响打开态；其 golden 确实如预期变化，见 §148.3）。`api/ant.txt` 固定版本 apidiff 重生成：459423→459481 bytes，对比上轮基线只新增 `ConfirmType` 一个导出、无 Incompatible；docsite 新导出覆盖检查通过（示例已调用）。
+
+### 148.3 验证
+
+- 新增 `ant/uiux_confirm_type_test.go:22::TestUIUXConfirmType`（900×600 Light，`ant.Confirm("删除项目", ConfirmContent("此操作不可撤销，是否继续？"), ConfirmType(...))`，等300ms+停稳）：info/success/error/warning 四子测 PASS。沿用 FB-03 图标左缘采样点 `(title.X-29, title.Y+title.H/2)`，四种类型分别为对应主题语义色（Info/Success/Error/Warning）±14内；非 Warning 截图均与默认不同，显式 Warning 与默认逐字节相同；四类标题位置仍≈(300,120)，未移动布局。`:80 zero-and-unknown-fall-back-to-warning`：零值 `Status("")` 与未知 `Status("bogus")` 截图也都与默认逐字节相同。`TestUIUXConfirmDefaults`、`TestConfirmContentAndDanger` 等既有 Confirm 测试仍 PASS。
+- **golden 预期变化**：首次完整 `TestControlScreenshots` 只报 `feedback-19-{light,dark}-{standard,compact}.png` 4张（“确认对话”示例打开态含 Confirm 图标）。隔离重渲染到 `.audit/r149-golden-new`，旧图备份 `.audit/r149-golden-old`，Pillow 对比：标准档 4套 diff 仅408像素、bbox `(136,121,158,143)`（22×22图标）；紧凑档232像素、bbox `(182,91,199,107)`；旧 Warning 金主色 Light(250,173,20)/Dark(216,150,20)，新 Error 红主色(255,77,79)/(220,68,70)，布局/文字/按钮均无变化。确认后仅白名单删除这4张旧基线并重跑完整 `go test ./samples -run '^TestControlScreenshots$' -count=1`，1556张全部 PASS。完整 `go test ./ant -count=1` 亦 PASS；临时误写 samples\.audit 目录已清理、最终 `.audit/r149-*` 留证。
+
+### 148.4 仍保留 / 边界
+
+- 本轮只新增 Confirm 左侧图标类型选项及示例/基线；未新增 antd Modal.info/success/error/warning 的独立构造函数，不实现自定义 `icon` 节点或 `icon:false/null` 隐藏图标，也不改普通 Modal 的 header/close 图标、其他 Modal.confirm 配置（okType/okButtonProps/cancelButtonProps/完整自定义 footer 仍未移植）。普通 Modal 传入 ConfirmType 被忽略。像素颜色断言仅 Light standard 900×600 的四种类型；4套 golden 只覆盖示例使用的 Error 类型，Dark/Compact/HighContrast 的 Info/Success/Warning 组合未逐类型像素测（颜色来自已主题化的同一 alertGlyph/alertColor 路径）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 140：Confirm 类型图标 `ConfirmType`（info / success / error / warning）（2026-12-27，goal round 140）
+
+- **新增选项/视觉**：`ant.Confirm` 原固定 Warning 色感叹号圆，新增 `ConfirmType(typ Status)` 支持 StatusInfo/Success/Warning/Error 的 antd Filled 语义图标与语义色（Info 主色、Success 绿、Error 红、Warning 金）；零值/未知值回退 Warning，默认外观不变，普通 Modal 忽略。复用 alertGlyph/alertColor，22px 图标/布局/间距/按钮/焦点/动效不变。
+- **依据/实现**：antd6.7.2 `modal/ConfirmDialog.js:53-69` info→InfoCircleFilled、success→CheckCircleFilled、error→CloseCircleFilled、其余→ExclamationCircleFilled；`modal/confirm.js:129-153` 的封装类型；`modal/style/confirm.js:84-94` icon 按 error/warning/info/success 语义着色。`ant/feedback.go:272` config字段，`:310-314 ConfirmType`、`:317-325 confirmGlyphType` 归一，`:515-516` badge 改调用。`samples/feedback/demo.go:671-674` 删除Confirm加 ConfirmType(StatusError)；API baseline 459423→459481只新增ConfirmType，doc site覆盖pass。
+- **验证/golden**：新 `ant/uiux_confirm_type_test.go:22::TestUIUXConfirmType` info/success/error/warning+zero/unknown全PASS（Light 900×600图标采样对应主题色、非warning与默认不同、warning/zero/unknown逐字节等于默认、标题位置不变）。首次golden仅4张 `feedback-19-*` 不同：Pillow确认标准档diff408px bbox(136,121,158,143)22×22图标、紧凑232px；旧Warning金→新Error红，其它像素不变；白名单更新4基线后1556全PASS。full ant PASS。边界：仅Confirm图标类型，不新增独立info/success wrappers/自定义icon/隐藏icon等；像素只有Light standard四类型、golden Error四主题；旧backlog不变，goal active。
+
 ### Round 139：Confirm 指定 Cancel 但取消按钮被隐藏时的初始焦点修正（2026-12-27，goal round 139）
 
 - **边界修复**：antd `ConfirmDialog.js:72` 的 mergedOkCancel 为假时 `ConfirmCancelBtn.js:19,27,30` 整枚按钮返回 null；`ConfirmAutoFocusButton(ConfirmAutoFocusCancel)` + `ModalShowCancel(false)` 下 OkBtn autoFocus 也 false，因此两个按钮都无自动焦点，`rc-dialog1.10 es/Dialog/index.js:58-61,87-90 focusDialogContent` 让初始焦点回到 `.ant-modal` 面板。Round138 本地因取消按钮不存在、确定 autoFocus 未设置，最后由 DialogBase 默认聚焦“确定”，与 antd 不符；§146.4 当时的边界推断已更正。

@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 140（goal round 140，2026-12-27 04:xx）
+
+- **新缺口/视觉**：本地 Confirm 原固定 `alertGlyph(StatusWarning,Warn,22)` 黄色感叹号，没有类型选择；antd6.7.2 ConfirmDialog.js:53-69 info→InfoCircleFilled/success→CheckCircleFilled/error→CloseCircleFilled/其余warning或confirm→Exclamation；confirm.js:129-153封装type；confirm-style:84-94 icon按error/warning/info/success语义色。本轮新增 `ConfirmType(Status)`，复用既有Alert四型Filled glyph/alertColor。
+- **实现/API** `ant/feedback.go:272` confirmType字段；`:310-314` ConfirmType(Status) ModalOption；`:317-325 confirmGlyphType` 零/未知→Warning；`:515-516` badge改 glyphType/alertColor。普通Modal忽略；默认Warning不变；22px/布局/焦点/动效不变。`samples/feedback/demo.go:671-674` 删除Confirm加ConfirmType(StatusError)；`api/ant.txt` 459423→459481，旧→新apidiff只新增ConfirmType无Incompatible；docsite覆盖pass。
+- **验证/golden** 新 `ant/uiux_confirm_type_test.go:22::TestUIUXConfirmType` info/success/error/warning+zero/unknown全PASS（900×600Light；采样title.X-29/center对应AntToken Info/Success/Error/Warning；Warning/default/zero/unknown逐字节同；标题仍≈300,120）。首次golden仅feedback-19四张不同，隔离旧`.audit/r149-golden-old`新`.audit/r149-golden-new`，Pillow：标准408px bbox(136,121,158,143)=22×22图标；紧凑232px bbox(182,91,199,107)；旧Warn金(250,173,20)/(216,150,20)→新Error红(255,77,79)/(220,68,70)，其它像素无变。白名单删旧4基线后完整golden1556 PASS；full ant PASS；误写samples\.audit临时目录已删，根`.audit/r149-*`留证。
+- **边界/同步** 只加Confirm图标类型选项+示例；不新增antd Modal.info/success/error/warning独立构造，不做自定义icon/隐藏icon/其它confirm配置；普通Modal忽略。像素Light standard900×600四类型；四主题golden只验证Error示例；Dark/Compact/HighContrast其余类型未逐测。旧backlog（Notification容器高度等）不变，goal active。本轮start0 2(R138-139待推)前两次补推失败，收尾再push核实。
+
 ### Round 139（goal round 139，2026-12-27 04:xx）
 
 - **Round138 新边界 bug**：antd ConfirmDialog.js:72 mergedOkCancel=okCancel??type==='confirm'；ConfirmCancelBtn.js:19,27,30 当取消按钮不存在整枚返null、autoFocus只在cancel；OkBtn autoFocus只ok。故 `autoFocusButton:'cancel'` + `okCancel:false`/本地ModalShowCancel(false) 时无按钮autoFocus，rc-dialog1.10 Dialog/index.js:58-61,87-90 focusDialogContent回退`.ant-modal`面板而非确定。Round138 本地取消不存在→确定被DialogBase默认聚焦；§146.4旧推断错误，已更正。
