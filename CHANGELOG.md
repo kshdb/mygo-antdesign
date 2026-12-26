@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 141：Confirm 隐藏图标选项 `ConfirmShowIcon`（2026-12-27，goal round 141）
+
+- **新增选项**：antd6.7.2 `ConfirmDialog.js:53-70` 支持 `icon:null/false` 隐藏默认图标（hasIcon=false→body `-no-icon`，`modal/style/confirm.js:56-58` paragraph maxWidth100%）。本地 Confirm 原无条件画22px badge；新增 `ConfirmShowIcon(b bool) ModalOption`，默认 true 保持原图，false 隐藏 badge 且去掉22px图标+12px gap→标题/正文左移34px（900宽实测x300→266），对齐仍成立；确定按钮/焦点/危险色/ConfirmType/布局其它项不变，普通 Modal 忽略。
+- **实现/API/示例**：`ant/feedback.go:273` confirmShowIcon字段，`:316-322 ConfirmShowIcon`，`:1765` Confirm初始默认true，`:518-530` 条件绘制badge；`samples/feedback/demo.go:672` 删除Confirm显式传ConfirmShowIcon(true)。`api/ant.txt` 459481→459545，旧→新apidiff只新增ConfirmShowIcon无Incompatible；docsite覆盖pass。
+- **验证/边界**：新 `ant/uiux_confirm_show_icon_test.go:19` 2子测：`:44`显式true与默认逐字节一致；`:52` false标题/正文x266 vs默认300、左移34，y/正文对齐/确定按钮rect/Focused不变，旧图标采样不再是Warning金。完整 ant PASS、1556 golden PASS无变；无临时探针，日志`.audit/r150-*`。只做隐藏默认图标，不做自定义icon节点/独立info等构造/普通Modal等；像素仅Light standard900×600，隐藏态Dark/Compact/HighContrast/无正文/无取消组合未逐测；旧backlog不变，goal active。
+
 ### Round 140：Confirm 类型图标 `ConfirmType`（info / success / error / warning）（2026-12-27，goal round 140）
 
 - **新增选项/视觉**：`ant.Confirm` 原固定 Warning 色感叹号圆，新增 `ConfirmType(typ Status)` 支持 StatusInfo/Success/Warning/Error 的 antd Filled 语义图标与语义色（Info 主色、Success 绿、Error 红、Warning 金）；零值/未知值回退 Warning，默认外观不变，普通 Modal 忽略。复用 alertGlyph/alertColor，22px 图标/布局/间距/按钮/焦点/动效不变。

@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 141（goal round 141，2026-12-27 04:xx）
+
+- **新缺口/选项**：antd6.7.2 ConfirmDialog.js:53-70 无icon时按type选默认Filled图标，`icon:null/false`可隐藏（:55；:101-110 hasIcon/body-no-icon）；confirm-style:56-58 no-icon paragraph maxWidth100%。本地 Confirm 原无条件22px badge；新增 `ConfirmShowIcon(bool)` 默认true/false隐藏，icon+gap34px收回，标题/正文x300→266；按钮焦点/危险色/类型不变。普通Modal忽略。
+- **实现/API/示例** `ant/feedback.go:273` confirmShowIcon字段；`:316-322 ConfirmShowIcon`；`:1765` Confirm构造默认true；`:518-530` if包裹badge。`samples/feedback/demo.go:672` 删除Confirm显式ConfirmShowIcon(true)以供覆盖、保持Error图标与golden；`api/ant.txt` 459481→459545，旧→新apidiff只新增ConfirmShowIcon，无Incompatible；docsite覆盖pass。
+- **验证** 新 `ant/uiux_confirm_show_icon_test.go:19::TestUIUXConfirmShowIcon` 2子测PASS（900×600Light标题+正文）：`:44 explicit-true`全图Pix与默认逐字节同；`:52 false`标题x266 vs300左移34=22+12、y不变、正文对齐、旧Warning采样不再金、确定按钮rect相同且仍Focused/整图不同。TestUIUXConfirmType/Defaults仍PASS。完整ant PASS、1556 golden PASS无变；无临时探针，日志`.audit/r150-*`；docs20§149并在§148.4更正旧“隐藏图标未做”句。
+- **边界/同步** 只HIDE默认icon，未做自定义icon节点、Modal.info/success/error/warning独立构造、其他confirm配置、普通Modal；像素Light standard900×600，隐藏态Dark/Compact/HighContrast/无正文/无取消/长文未逐像素；golden不展示隐藏态。旧backlog不变，goal active。本轮start0 0；提交后push最终sync核实。
+
 ### Round 140（goal round 140，2026-12-27 04:xx）
 
 - **新缺口/视觉**：本地 Confirm 原固定 `alertGlyph(StatusWarning,Warn,22)` 黄色感叹号，没有类型选择；antd6.7.2 ConfirmDialog.js:53-69 info→InfoCircleFilled/success→CheckCircleFilled/error→CloseCircleFilled/其余warning或confirm→Exclamation；confirm.js:129-153封装type；confirm-style:84-94 icon按error/warning/info/success语义色。本轮新增 `ConfirmType(Status)`，复用既有Alert四型Filled glyph/alertColor。

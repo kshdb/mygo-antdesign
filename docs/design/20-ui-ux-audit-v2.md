@@ -3540,4 +3540,26 @@
 
 ### 148.4 仍保留 / 边界
 
-- 本轮只新增 Confirm 左侧图标类型选项及示例/基线；未新增 antd Modal.info/success/error/warning 的独立构造函数，不实现自定义 `icon` 节点或 `icon:false/null` 隐藏图标，也不改普通 Modal 的 header/close 图标、其他 Modal.confirm 配置（okType/okButtonProps/cancelButtonProps/完整自定义 footer 仍未移植）。普通 Modal 传入 ConfirmType 被忽略。像素颜色断言仅 Light standard 900×600 的四种类型；4套 golden 只覆盖示例使用的 Error 类型，Dark/Compact/HighContrast 的 Info/Success/Warning 组合未逐类型像素测（颜色来自已主题化的同一 alertGlyph/alertColor 路径）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+- 本轮只新增 Confirm 左侧图标类型选项及示例/基线；未新增 antd Modal.info/success/error/warning 的独立构造函数，不实现自定义 `icon` 节点（隐藏默认图标已由 Round141 §149 的 `ConfirmShowIcon(false)` 补齐），也不改普通 Modal 的 header/close 图标、其他 Modal.confirm 配置（okType/okButtonProps/cancelButtonProps/完整自定义 footer 仍未移植）。普通 Modal 传入 ConfirmType 被忽略。像素颜色断言仅 Light standard 900×600 的四种类型；4套 golden 只覆盖示例使用的 Error 类型，Dark/Compact/HighContrast 的 Info/Success/Warning 组合未逐类型像素测（颜色来自已主题化的同一 alertGlyph/alertColor 路径）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 149. Round 141：Confirm 隐藏图标选项 `ConfirmShowIcon`（2026-12-27，goal round 141）
+
+### 149.1 对照与缺口
+
+- antd 6.7.2 `modal/ConfirmDialog.js:53-70` 在 `icon === undefined` 时按 ConfirmType 选默认 Filled 图标；`:55` 明确支持 `icon: null/false` 隐藏该默认图标，`:101-110` 用 `hasIcon=isReactRenderable(mergedIcon)` 决定 body 的 `-no-icon` 类。`modal/style/confirm.js:56-58` 无图标时 `paragraph` 的 maxWidth 从“扣除图标+间距”改为100%，父 flex 只剩 paragraph（flex:auto）占满；图标22px与 margin 12px 一起消失，标题/正文回到内容左缘，footer 按钮不变。本地 `ant.Confirm` 原先无条件创建22px badge，`title.X` 默认约300（900宽）；没有隐藏图标的选项，无法做 antd 支持的无图标确认框。
+
+### 149.2 实现
+
+- `ant/feedback.go:273` 的 `modalConfig` 增 `confirmShowIcon bool`（Confirm 构造器 `:1765` 初始化 true）；`:316-322` 新增导出 `ConfirmShowIcon(b bool) ModalOption`。`:518-530` 用 `if cfg.confirmShowIcon` 包住原22px badge（类型 glyph/颜色/22px位置不变）；隐藏时 Row 不再有 badge 前子项，`Gap(t.Space(3))`=12 随之不占、`para` 仍 `Grow(1)`，标题/正文从内容左缘起。没有新增自定义图标/其它控件/颜色/间距常量；普通 ant.Modal 忽略该选项（非 confirm 分支不读它）。默认 true（未传）保持原图，`ConfirmType` 与 `ConfirmAutoFocusButton` 仍作用于 title/按钮路径。
+- `samples/feedback/demo.go:672` 的删除 Confirm 显式传 `ConfirmShowIcon(true)`（保留 Error 图标、无截图变化、覆盖 docsite 新导出调用）。`api/ant.txt` 固定版本 apidiff 重生成：459481→459545 bytes，对比上轮基线只新增 `ConfirmShowIcon` 导出、无 Incompatible；docsite 覆盖检查通过。
+
+### 149.3 验证
+
+- 新增 `ant/uiux_confirm_show_icon_test.go:19::TestUIUXConfirmShowIcon`（900×600 Light，Confirm 标题“删除项目”+正文，300ms 等停稳），2子测 PASS：
+  - `:44 explicit-true-equals-default`：`ConfirmShowIcon(true)` 的全图 Pix 与不传默认逐字节一致，证明默认/显式显示路径零变化。
+  - `:52 false-removes-icon-and-reclaims-icon-gap`：`ConfirmShowIcon(false)` 后标题 rect x=266，默认 x=300，实测左移34px（清晰等于22px图标+12px gap），y 不变；正文仍与标题左对齐；默认旧 badge 采样点不再出现 Warning 金色；确定按钮文本 rect 与默认完全相同、默认仍 Focused 在“确定”；整图与默认不同。`TestUIUXConfirmType`、`TestUIUXConfirmDefaults` 等既有测试仍 PASS。
+- 完整 `go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化：默认图标仍显示，示例显式传 true 只用于覆盖）。`go test ./tools/docsite -run '^TestSamplesCoverExportedAPI$' -count=1` PASS。旧→新基线对比只出现 `ConfirmShowIcon: added`。无临时探针文件；日志 `.audit/r150-*`。
+
+### 149.4 仍保留 / 边界
+
+- 本轮只新增隐藏默认 Confirm 图标的开关；不改默认 `ConfirmShowIcon(true)`、`ConfirmType` 四类 glyph/颜色、自定义 `icon` ReactNode/任意元素节点（本地未支持）、antd `Modal.info/success/error/warning` 独立构造函数、普通 Modal 图标/关闭按钮、其他 confirm 配置、宽度/按钮/焦点/回调/动效。`ConfirmShowIcon(false)` 只改变正文布局（预期左移34px），按钮/危险色仍保留。像素断言只覆盖 Light standard 900×600 的一行标题+正文+两按钮；Dark/Compact/HighContrast、无正文/无取消按钮/长文/ConfirmDanger+隐藏图标组合未逐像素测；golden 静态图仍显示图标，不覆盖隐藏态。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

@@ -270,6 +270,7 @@ type modalConfig struct {
 	dangerOk        bool                 // 确认按钮用危险色（ConfirmDanger）
 	confirm         bool                 // Confirm：antd Modal.confirm 布局（无 header/关闭按钮，icon + title + content）
 	confirmType     Status               // Confirm 左侧图标类型（ConfirmType）；零值同 Warning
+	confirmShowIcon bool                 // Confirm 是否显示左侧图标（ConfirmShowIcon）；Confirm 构造默认 true
 	autoFocusButton ConfirmAutoFocusKind // Confirm 初始焦点按钮；零值同 Ok
 }
 
@@ -311,6 +312,14 @@ func ConfirmDanger() ModalOption { return func(c *modalConfig) { c.dangerOk = tr
 // 与 Modal.confirm 默认的 ExclamationCircleFilled/warning 色一致。只对
 // ant.Confirm 生效，普通 ant.Modal 忽略；不改标题/正文/按钮/布局。
 func ConfirmType(typ Status) ModalOption { return func(c *modalConfig) { c.confirmType = typ } }
+
+// ConfirmShowIcon 是否显示确认框左侧的22px类型图标（antd Modal.confirm 的
+// icon：默认显示；传 false 等价 icon:null/false 的 body-no-icon）。隐藏后
+// 图标与12px间距一起消失，标题/正文从内容左缘起，按钮/footer、危险色、
+// ConfirmType、焦点与动效不变。只对 ant.Confirm 生效；普通 ant.Modal 忽略。
+func ConfirmShowIcon(b bool) ModalOption {
+	return func(c *modalConfig) { c.confirmShowIcon = b }
+}
 
 // confirmGlyphType 把 ConfirmType 的零值/未知值归一到 antd Modal.confirm
 // 默认的 warning 图标，避免 alertGlyph 的 default 分支误画 info。
@@ -506,15 +515,17 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 					content.Children(func() {
 						row := ui.Row().Style(style.Width(style.Fill), style.Gap(t.Space(3)), style.Align(style.Start))
 						row.Children(func() {
-							badge := ui.Box().Style(
-								style.Width(t.Space(5.5)), style.Height(t.Space(5.5)),
-								style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
-								style.MarginTop(t.Space(0.25)), // 与标题行居中：modalTitleHeight 24 − icon 22
-							)
-							badge.Children(func() {
-								glyphType := confirmGlyphType(cfg.confirmType)
-								alertGlyph(glyphType, alertColor(t, glyphType), t.Space(5.5))
-							})
+							if cfg.confirmShowIcon {
+								badge := ui.Box().Style(
+									style.Width(t.Space(5.5)), style.Height(t.Space(5.5)),
+									style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+									style.MarginTop(t.Space(0.25)), // 与标题行居中：modalTitleHeight 24 − icon 22
+								)
+								badge.Children(func() {
+									glyphType := confirmGlyphType(cfg.confirmType)
+									alertGlyph(glyphType, alertColor(t, glyphType), t.Space(5.5))
+								})
+							}
 							para := ui.Column().Style(style.Grow(1), style.Gap(t.Space(2)))
 							para.Children(func() {
 								ui.Text(title).Style(style.FontSize(internal.ControlFont(t, Large)), style.LineHeight(1.5), style.FontWeight(600), style.TextColor(style.Palette.Text))
@@ -1751,7 +1762,7 @@ func progressActiveStripe(el ui.Element) {
 func Confirm(open *ui.Signal[bool], title string, opts ...ModalOption) ui.Element {
 	c := ui.Current()
 	// antd 6.7.2 ConfirmDialog 默认宽 416px（104 单位），且不显示关闭按钮。
-	cfg := &modalConfig{okText: loc().Ok, cancelText: loc().Cancel, showCancel: true, width: 104, confirm: true}
+	cfg := &modalConfig{okText: loc().Ok, cancelText: loc().Cancel, showCancel: true, width: 104, confirm: true, confirmShowIcon: true}
 	for _, o := range opts {
 		if o != nil {
 			o(cfg)

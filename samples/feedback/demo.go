@@ -669,7 +669,7 @@ func ConfirmDemo() {
 			})
 		})
 		ant.Confirm(open, "删除项目", ant.ConfirmContent("此操作不可撤销，是否继续？"),
-			ant.ConfirmDanger(), ant.ConfirmType(ant.StatusError),
+			ant.ConfirmDanger(), ant.ConfirmType(ant.StatusError), ant.ConfirmShowIcon(true),
 			ant.ConfirmAutoFocusButton(ant.ConfirmAutoFocusCancel),
 			ant.ModalOnOk(func() { result.Set("已删除") }))
 		ui.Dynamic(func() {
