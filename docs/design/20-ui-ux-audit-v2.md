@@ -247,7 +247,7 @@
 
 | 域 | 本轮关闭（代表项） | 仍剩余 / 上游边界 |
 | --- | --- | --- |
-| Button / Slider / Rating | 值气泡、过渡、marks、Rating 语义+Size、阴影、disabled/hover、FloatButton 长描述（feedback 域） | RangeSlider Tab 到高柄不改值时活动柄不切换（MyGo 引擎消费 Tab、`FocusWithin` 仅 bool，无 focused 子节点 API）；值气泡画在 DrawOver、贴顶可能裁剪（**后续 Round142 §150 已补窗口顶部自动翻转；横向/父容器局部裁切等其它边界仍保留**）；Rating 每星一个 Tab 站（同 rc-rate） |
+| Button / Slider / Rating | 值气泡、过渡、marks、Rating 语义+Size、阴影、disabled/hover、FloatButton 长描述（feedback 域） | RangeSlider Tab 到高柄不改值时活动柄不切换（MyGo 引擎消费 Tab、`FocusWithin` 仅 bool，无 focused 子节点 API）；值气泡画在 DrawOver、贴顶可能裁剪（**后续 Round142 §150 补窗口顶部翻转、Round143 §151 补左右边界夹取；父容器局部裁切等其它边界仍保留**）；Rating 每星一个 Tab 站（同 rc-rate） |
 | Typography / Theme / Divider | Ellipsis 截断才出 Tooltip、两行省略示例真溢出、浅主色焦点回退、点线 2px、CodeBlock 行高、注释清理 | 示例代码在 Gallery 编辑器亮色注释对比度由 Gallery 主题单独修；其余视觉/语义以回执为准 |
 | Layout | SpaceCompactGrowFirst 明确首项 Grow；Anchor 墨条 300ms（feedback）；示例同步 | **Splitter**：MyGo `ui/split.go` 只有 1px colorBorder、hover 主色、读屏名硬编码 "Divider"，无宽度/颜色 API（BLOCKED-UPSTREAM，SKIP 守卫）；`SpaceCompactGrowFirst` 首项须为输入类 |
 | TextInput | NumberInput 常显/框内/键盘/紧凑；Search 形态+EnterButton+clear→OnSubmit；showCount；Password 二态；clear hover；TextArea 行高；status hover；输入圆角 | **DecimalInput −/+**：MyGo `ui/number.go` 原生按钮不读外层 disabled、英文 Decrease/Increase，ant 仅统一灰显（BLOCKED-UPSTREAM）；单行输入字号 Small 仍 14（共享 `ControlFont`，改会影响全库）；占位符 `colorTextPlaceholder .25` 对比偏低（antd token 一致性取舍） |
@@ -3585,3 +3585,29 @@
 ### 150.4 仍保留 / 边界
 
 - 本轮只处理值气泡在**窗口顶部**空间不足时的垂直翻转；不处理横向窗口左右溢出、同时顶/底都溢出的最优选择、父级 ScrollView/裁切容器的局部溢出，也不实现 antd 的整枚 Tooltip/箭头/自适应边距或自定义 tipFormatter。气泡尺寸/颜色/文字、显示触发条件（手柄 hover/按下/FocusVisible）、标注/滑轨/手柄/焦点环、键盘/鼠标语义/API 均不变。像素断言只覆盖 Light standard 的两个贴顶场景（单 Slider 值30、RangeSlider 低柄值20）；Dark/Compact/HighContrast、高柄贴顶翻转、拖动中由上方变下方、横向贴边等未逐像素测；旧台账的贴顶边界已更新为“窗口顶部已补，其它裁剪仍保留”。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+> **后续（Round143 §151）：** 本条“不处理横向窗口左右溢出”的边界已在下一轮补齐：`sliderValueBubble` 以窗口内容宽度把气泡 X 夹入 `[0, width]`，单/双柄与运行时缩窗均有回归；其它未列出的边界（父容器局部裁切、同时顶/底溢出等）仍保留。
+
+## 151. Round 143：Slider/RangeSlider 值气泡左右边界的水平夹取（2026-12-27，goal round 143）
+
+### 151.1 对照与缺口
+
+- antd Tooltip 默认 `autoAdjustOverflow=true`（`tooltip/index.js:39-43`），`_util/placements.js:13-35` 对 top placement 给的是数值 `shiftX`（= arrowOffset*2+arrowWidth）与 `adjustY=true`；`@rc-component/trigger@3.10.1 es/hooks/useAlign.js:414-428` 在弹层左/右缘超出 `visibleRegionArea` 时调整 `nextOffsetX`，把弹层夹回可视区。SliderTooltip 复用 antd Tooltip。Round142 已解决窗口顶部垂直翻转，但 `sliderValueBubble` 仍以 `b.X=cx-bw/2` 无约束定位，在窗口左右边缘会被裁掉。
+- **旧探针**（480×140 Light，Column `Padding(40,0,0,0)` 留足以让气泡在上方，Slider Width Fill=480，root rect `{X:0,Y:40,W:480,H:20}`）：键盘聚焦后值0气泡深色 bbox `x0..16`（17px，触左缘被裁）、值50居中 `x224..255`（32px）、值100 `x456..479`（24px，触右缘被裁）。**修复后同一探针**：值0 `x0..23`（24px完整）、值50 保持 `224..255`、值100 `x441..479`（39px完整）。左右气泡从贴边变窄恢复为完整宽度。
+
+### 151.2 实现
+
+- `ant/slider.go:106-120` 的 `sliderValueBubble(p,t,text,cx,attachTop,attachBottom,viewportWidth)` 在垂直翻转之后增加水平夹取：`if b.X+bw > viewportWidth { b.X = viewportWidth - bw }`，再 `if b.X < 0 { b.X = 0 }`（窗口比气泡还窄时贴左，不产生负 X）。普通居中位置不变，不改气泡尺寸/圆角/颜色/文字/间距或垂直逻辑。
+- 窗口宽度取自 MyGo `Context.Size()` 的当前内容尺寸（DIP，resize/zoom 会更新）：`antSlider` 在 `:133` 捕获 `win := c.Size()`，单柄调用 `:275` 传 `win.Peek().Width`；`rangeSliderTrack` 在 `:506` 捕获 `ui.Current().Size()`，Range 低/高柄调用 `:651/:654` 各自传当前宽度。每帧绘制读 `Peek` 当前值，不改窗口尺寸/DPI 语义；Tester.Resize 回归验证缩窗后会重画并按新宽度重新夹取。
+
+### 151.3 验证
+
+- 新增 `ant/uiux_slider_bubble_horizontal_clamp_test.go:21::TestUIUXSliderValueBubbleClampsHorizontally`（480×140 Light，顶部留白40，Slider Width Fill=480，数值范围10..99 的两位数同宽主题），全部 PASS：
+  - `:73 left-edge-value-10` / `:73 right-edge-value-99`：以中间值54为完整宽度基准（暗部宽31，bbox `222..252`）；值10与99修复后暗部宽都为31（bbox `0..30`、`449..479`），与基准差≤2，且不越出0..479。旧实现会因边缘裁切比基准窄约10px（见旧探针0/100）。
+  - `:85 range-slider-both-handles-inside-window`：RangeSlider 值10..99、Tab聚焦低柄与再次Tab到高柄，两柄气泡宽度都与单滑块完整基准31一致（±2），左右均完整收进窗口。
+  - `:111 resize-reclamps-bubble-to-new-window`：值99在480宽气泡完整；`tt.Resize(420,140)` 后重新布局并绘制，气泡仍完整宽31且全部落在 `0..419` 内（未用旧宽度留下越界）。
+- 既有 `TestUIUXSliderValueBubbleFlipsAtWindowTop`（顶部翻转）、`…HoverFocus`（上方气泡）、`…RangeSliderValueBubbleAndActiveKnob`、Slider/RangeSlider 键盘焦点测试全 PASS。完整 `go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化：静态无悬停/焦点）。临时探针 `ant/r152_slider_bubble_x_probe_test.go` 已删，日志 `.audit/r152-*`。
+
+### 151.4 仍保留 / 边界
+
+- 本轮只补 Slider/RangeSlider 值气泡相对**窗口内容边界**的水平夹取；不处理父级 ScrollView/裁切容器的局部溢出、顶/底同时溢出的最优选择、Tooltip的箭头/边距/完整 DOM 传感器与自定义 tipFormatter，也不改变气泡内容或显示触发条件。窗口宽度用 `win.Peek().Width` 在绘制时读取；Tester.Resize 已覆盖480→420，但多显示器缩放/zoom 变更等未另测。若窗口本身比气泡更窄，当前策略是贴左（右侧仍可能超出）。像素断言仅 Light standard、两位数区间10..99的单/双 Slider，不逐测 Dark/Compact/HighContrast、负值/长数字/三位的极端文本或拖动中跨越边界的动画；旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

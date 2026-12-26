@@ -100,8 +100,10 @@ func sliderHandleHot(x, width float32, v, lo, hi float64, thumb float32) bool {
 // + 反色文字，沿用仓库 Tooltip 的配色与 6px/8px 内边距、圆角 token；无箭头）。
 // cx 是活动手柄中心 x，attachTop/attachBottom 是手柄上下缘的窗口坐标；气泡
 // 底边默认在手柄上方留 8px 间隙。若上方空间不足（气泡顶边会越过窗口顶部），
-// 像 antd Tooltip 的上溢自动调整一样翻到下方，以手柄下缘+8px 为顶边。
-func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, attachBottom float32) {
+// 像 antd Tooltip 的上溢自动调整一样翻到下方，以手柄下缘+8px 为顶边；
+// 水平同样按 Tooltip 的 adjustX 把气泡夹进 [0, viewportWidth]（窗口比气泡
+// 还窄时贴左，仍会超出窗口右侧，保持与窗口边界相邻）。
+func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, attachBottom, viewportWidth float32) {
 	font := t.FontSize
 	layout := ui.ShapeText(text, s.FontSize(font), 1e9)
 	padX, padY, gap := t.Space(2), t.Space(1.5), t.Space(2)
@@ -109,6 +111,12 @@ func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, a
 	b := ui.Rect{X: cx - bw/2, Y: attachTop - gap - bh, W: bw, H: bh}
 	if b.Y < 0 {
 		b.Y = attachBottom + gap
+	}
+	if b.X+bw > viewportWidth {
+		b.X = viewportWidth - bw
+	}
+	if b.X < 0 {
+		b.X = 0
 	}
 	p.Fill(b, internal.InverseFill(t), t.Radius)
 	p.Text(layout, b.X+padX, b.Y+padY, internal.InverseText(t))
@@ -122,6 +130,7 @@ func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, a
 func antSlider(value *ui.Signal[float64], lo, hi float64, cfg *controlConfig) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
+	win := c.Size()
 	thumb := t.Space(2.5)
 	rail := t.Space(1)
 	hover := ui.NewSignal(false)
@@ -263,7 +272,7 @@ func antSlider(value *ui.Signal[float64], lo, hi float64, cfg *controlConfig) ui
 		// 仍保留 :focus 的活动手柄，但 FocusVisible 为假 → 气泡不再停留（同
 		// antd 在 mouseup 后收起 tooltip）。
 		if !cfg.disabled && (onHandle || press.Peek() || el.FocusVisible()) {
-			sliderValueBubble(p, t, formatSliderValue(value.Peek()), x, cy-size/2, cy+size/2)
+			sliderValueBubble(p, t, formatSliderValue(value.Peek()), x, cy-size/2, cy+size/2, win.Peek().Width)
 		}
 	})
 	ui.Effect(func() {
@@ -494,6 +503,7 @@ func rangeSliderLayoutHeight(lo, hi, step float64) float32 {
 
 // rangeSliderTrack 用 DrawOver 按 antd 重绘原生范围滑块的外观。
 func rangeSliderTrack(el ui.Element, cfg *controlConfig, t *ui.Theme, low, high *ui.Signal[float64], lo, hi float64) ui.Element {
+	win := ui.Current().Size()
 	thumb := t.Space(2.5)
 	rail := t.Space(1)
 	hover := ui.NewSignal(false)
@@ -638,10 +648,10 @@ func rangeSliderTrack(el ui.Element, cfg *controlConfig, t *ui.Theme, low, high 
 			showLow := hot0.Peek() || (pressed.Peek() && activeKnob.Peek() == 0) || (keyboardFocus.Peek() && activeKnob.Peek() == 0)
 			showHigh := hot1.Peek() || (pressed.Peek() && activeKnob.Peek() == 1) || (keyboardFocus.Peek() && activeKnob.Peek() == 1)
 			if showLow {
-				sliderValueBubble(p, t, formatSliderValue(lowV), x0, cy-szAt(a0)/2, cy+szAt(a0)/2)
+				sliderValueBubble(p, t, formatSliderValue(lowV), x0, cy-szAt(a0)/2, cy+szAt(a0)/2, win.Peek().Width)
 			}
 			if showHigh {
-				sliderValueBubble(p, t, formatSliderValue(highV), x1, cy-szAt(a1)/2, cy+szAt(a1)/2)
+				sliderValueBubble(p, t, formatSliderValue(highV), x1, cy-szAt(a1)/2, cy+szAt(a1)/2, win.Peek().Width)
 			}
 		}
 	})

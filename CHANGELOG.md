@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 143：Slider/RangeSlider 值气泡左右边界的水平夹取（2026-12-27，goal round 143）
+
+- **边界修复**：antd Tooltip 默认 `autoAdjustOverflow=true`，`_util/placements.js` 对 top 使用数值 `shiftX`/`adjustY`；rc-trigger3.10.1 `useAlign.js:414-428` 把弹层左右缘夹进可视区。本地 Round142 修了顶部翻转但 X 仍无约束；旧480×140 Light探针（顶留白40，Slider满宽480）值0/100气泡 bbox仅17/24px并触边，值50居中32px；修复后值0/100恢复24/39px完整、值50不变。
+- **实现/验证**：`ant/slider.go:106-120 sliderValueBubble` 增 viewportWidth，`:115` 右缘超窗则 X=width-bw，再 X<0 贴左。单滑块 `:133/:275` 用 c.Size() 当前宽度；Range `:506/:651/:654` 用 ui.Current().Size() 当前宽度（`Peek` 每帧读取）。新 `ant/uiux_slider_bubble_horizontal_clamp_test.go:21::TestUIUXSliderValueBubbleClampsHorizontally` 4子测PASS：10/99与居中54暗部宽均31（±2）、Range低/高柄同宽、Resize480→420后完整夹入0..419。既有顶部翻转/气泡/焦点测试、full ant、1556 golden（无变）全PASS；临时探针删，日志`.audit/r152-*`。
+- **边界**：仅窗口内容边界水平夹取；窗口比气泡更窄时贴左仍会右溢，未做父容器局部裁切/上下同时溢出/Tooltip箭头边距/自定义tipFormatter；像素Light standard两位数区间单/双slider，Dark/Compact/HighContrast/长数字/拖动跨界未另测；旧backlog不变，goal active。
+
 ### Round 142：Slider/RangeSlider 值气泡在窗口顶部自动翻转到手柄下方（2026-12-27，goal round 142）
 
 - **边界修复**：antd Slider 值气泡通过 `SliderTooltip.js:32-37` 渲染 Tooltip；`tooltip/index.js:39-43` 默认 `placement='top'` 且 `autoAdjustOverflow=true`。本地 `sliderValueBubble` 原固定画手柄上方，窗口顶部时越过上缘被裁掉（480×140 Light无padding旧探针：单Slider聚焦上方/下方气泡暗像素均0、仅 halo80；RangeSlider聚焦低柄同样0）。修后上方空间不足 `b.Y<0` 时画到手柄下缘+8px gap，普通有空间仍居上。

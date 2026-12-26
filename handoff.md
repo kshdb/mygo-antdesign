@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 143（goal round 143，2026-12-27 05:xx）
+
+- **新边界**：antd Tooltip默认autoAdjustOverflow=true，placements top left shiftX numeric+adjustY；rc-trigger3.10.1 useAlign.js:414-428将popup左右缘夹回visibleRegion。Round142 bubble X仍 cx-bw/2 无约束；旧480×140 Light顶padding40 SliderFill480值0/50/100暗部bbox 0..16(17px)/224..255(32)/456..479(24) 触边；修后0..23(24)/224..255(32)/441..479(39)。
+- **实现** `ant/slider.go:106-120 sliderValueBubble(...,viewportWidth)`新增；`:115` b.X+bw>width→X=width-bw，`if b.X<0`→0。单柄`:133`win:=c.Size()`、`:275`调用; Range`:506`win:=ui.Current().Size()`、`:651/:654`调用，均每帧win.Peek().Width。不改尺寸/colors/文字/触发；有足够空间居中不变。
+- **验证** 新 `ant/uiux_slider_bubble_horizontal_clamp_test.go:21::TestUIUXSliderValueBubbleClampsHorizontally` 4子测PASS：`:73`10/99两数字暗部宽31与中心54参考31差≤2，不越窗口；`:85`Range低/高柄同宽完整；`:111`Resize480→420后气泡宽31且0..419内。既有顶部翻转/气泡/焦点全PASS；full ant PASS、1556 golden PASS无变；临时探针`r152_slider_bubble_x_probe_test.go`删，日志`.audit/r152-*`；docs20§151，§150.4+P2旧边界加后续更正。
+- **边界/同步** 仅窗口左右边界夹取；窗口比bubble窄贴左仍右溢；未做父容器局部裁切/上下同时溢/Tooltip箭头等；窗口宽度Peek绘制读，Resize有测，但缩放至DPI/zoom变化未另测。像素Light standard10..99数字单/双；旧backlog不变，goal active。本轮start0 0；收尾push核实。
+
 ### Round 142（goal round 142，2026-12-27 04:xx）
 
 - **新可见缺口**：antd Slider value bubble由 `slider/index.js` 的 SliderTooltip.js:32-37 渲染 Tooltip，`tooltip/index.js:39-43` 默认 placement top + autoAdjustOverflow=true；本地 `sliderValueBubble` 原固定手柄上方，窗口顶部被裁。旧探针480×140 Light无padding：单Slider `{0,0,360,20}` Tab聚焦音量后 above=0 below=0 nearHandle80；RangeTab子柄`范围 minimum`{76,0,20,20} above/below均0，气泡不可见。
