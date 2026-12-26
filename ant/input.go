@@ -819,6 +819,11 @@ const (
 // 用该过渡；内部 action 的 200ms linear 颜色/高度过渡另由按钮承担。
 var numberInputActionsMotion = ui.Animation{Duration: 200 * time.Millisecond, Ease: internal.EaseCSS}
 
+// numberInputActionsAnchorMotion 给右锚定位移补16ms调度延迟，使外层 Pose
+// 与内层 Width 的样式起跑落在同一帧；两者同为200ms EaseCSS，右缘因而
+// 在展开/收拢全过程固定在槽右界。无此延迟时 Pose 会领先一帧、右缘回弹。
+var numberInputActionsAnchorMotion = ui.Animation{Duration: 200 * time.Millisecond, Ease: internal.EaseCSS, Delay: 16 * time.Millisecond}
+
 // NumberInput 数字输入（antd InputNumber）。值由调用方以信号持有（*ui.Signal[float64]）；
 // 取值区间与步长走 Option（不传 NumberRange 时不限制取值，步长默认 1）。共享选项的
 // 生效范围同 TextInput（Size / Disabled / OnChange / OnSubmit / Placeholder /
@@ -1066,116 +1071,129 @@ func NumberInput(value *ui.Signal[float64], opts ...ControlOption) ui.Element {
 				s.Overflow(s.Clip),
 			)
 			slot.Children(func() {
-				handlers := ui.Column().Style(
+				anchor := ui.Box().Style(
+					s.Width(s.Fill),
 					s.Height(contentH),
-					s.Width(0),
-					s.Opacity(0),
-					// 200ms EaseCSS 的 `.actions` all transition：Width + Opacity。
-					// hover 用与边框共用的即时 OnHover 信号，和边框同帧起跑；
-					// GroupHover 会晚一帧，208ms 边界检查会出现滞后。
-					s.When(func() bool { return actionsHover.Get() }, s.Width(handlerW), s.Opacity(1)),
-					s.GroupFocusWithin(s.Width(handlerW), s.Opacity(1)),
-					ui.Animate(&ui.Transition{
-						Animation: numberInputActionsMotion,
-						Width:     true,
-						Opacity:   true,
-					}),
-					// 与输入区之间的 1px 分隔线（antd action 的左边框）。
-					s.BorderWidth(0, 0, 0, 1),
-					s.BorderColor(s.Palette.Border),
-					// antd .actions { overflow: hidden }：hover 高度 50%→60% 时
-					// 另一按钮被顶到列底之外的部分裁掉，不溢出外框/相邻控件。
-					s.Overflow(s.Clip),
+					// antd .actions 右锚定：宽度增长时右缘固定、左缘向左展开。
+					// 外层只负责右锚定位移；内层只做 Width/Opacity 的200ms补间。
+					s.Pose(s.Transform{X: handlerW}),
+					s.When(func() bool { return actionsHover.Get() }, s.Pose(s.Transform{X: 0})),
+					s.GroupFocusWithin(s.Pose(s.Transform{X: 0})),
+					ui.Animate(&ui.Transition{Animation: numberInputActionsAnchorMotion, Pose: true}),
 				)
-				handlers.Children(func() {
-					hovers := []*ui.Signal[bool]{ui.NewSignal(false), ui.NewSignal(false)}
-					for i, ar := range []struct {
-						icon  string
-						label string
-						dir   float64
-					}{
-						{Up, loc().NumberIncrease, step},
-						{Down, loc().NumberDecrease, -step},
-					} {
-						exhausted := func() bool {
-							// 用 Get：在 Disabled 绑定里读取时跟随 value 变化。
-							return ar.dir > 0 && value.Get() >= hi || ar.dir < 0 && value.Get() <= lo
-						}
-						otherExhausted := func() bool {
-							// 另一按钮耗尽时它的 hover 也不应让当前项按 sibling 缩小。
-							return ar.dir > 0 && value.Get() <= lo || ar.dir < 0 && value.Get() >= hi
-						}
-						selfHover, otherHover := hovers[i], hovers[1-i]
-						battrs := []s.Attr{
-							s.Width(s.Fill),
-							// antd :205-208 声明 hover 高度 60%（另一项仍 50%），但
-							// browser 的 flex:auto 会按 flex-shrink 分配：实测
-							// Edge159 100px 容器最终 hovered 54.547 / sibling
-							// 45.453（60/110 与 50/110）。用两侧 hover 信号同步
-							// 驱动 Height（和恒等于 contentH），不依赖 MyGo Column
-							// 只压缩后一项的高度。
-							s.Height(func() float32 {
-								// antd 两项都 flex:auto：hover 只把该项的 basis 50→60；
-								// exhausted/disabled 项不增高但仍以 50 参与 shrink
-								// （不能 early return half：上项耗尽、悬停下项时应
-								// 50/110=13.636364 / 60/110=16.363636）。
-								selfBasis, otherBasis := float32(0.5), float32(0.5)
-								if selfHover.Get() && !exhausted() {
-									selfBasis = 0.6
-								}
-								if otherHover.Get() && !otherExhausted() {
-									otherBasis = 0.6
-								}
-								return contentH * selfBasis / (selfBasis + otherBasis)
-							}),
-							s.Align(s.Center),
-							s.Justify(s.Center),
-							s.Radius(r * 0.5),
-							// antd input-number/style/index.js:146-166：action 初始
-							// colorIcon（本库 TextTertiary），hover 只把文字色改为
-							// handleHoverColor=colorPrimary（不换背景），disabled 色
-							// 为 colorTextDisabled。
-							s.TextColor(internal.TextTertiary(t)),
-							// antd input-number/style/index.js:205-208：hover 非
-							// disabled 的 action 高度 50%→60%（200ms linear 随
-							// action 的 transition: all 过渡）；高度由上方两侧
-							// hover 信号驱动，s.Hover 这里只负责文字色。
-							s.Hover(s.TextColor(s.Palette.Accent)),
-							// antd input-number/style/index.js:156-157 的 :active 背景
-							// handleActiveBg = colorFillAlter（本地 internal.FillAlter(t)）。
-							s.Pressed(s.Background(internal.FillAlter(t))),
-							// 到达边界（或禁用）时保持静默外观，不残留悬停高亮。
-							s.Disabled(s.Background(s.Transparent), s.TextColor(internal.TextDisabled(t))),
-							// antd input-number action：`transition: all .2s linear`
-							//（悬停 / 按下 / 到达边界禁用的底色与文字色都走 200ms）；
-							// Pressed background handleActiveBg→colorFillAlter。
-							ui.Animate(&ui.Transition{
-								Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.Linear},
-								Colors:    true,
-								Height:    true,
-							}),
-						}
-						if ar.dir < 0 {
-							// antd action-down 的上边框：上下两个步进按钮之间的分隔线。
-							battrs = append(battrs, s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border))
-						}
-						// 朗读名走 Locale（antd 无该步进按钮的可访问名，antd 用方向键；
-						// 这里按钮可 Tab 聚焦，需要「增加数值 / 减少数值」的名称）。
-						btn := ui.ButtonBase().Style(battrs...).Label(ar.label).Disabled(func() bool {
-							return cfg.disabled || exhausted()
-						}).DimDisabled(false)
-						btn.OnHover(func(in bool) { selfHover.Set(in) })
-						btn.Children(func() {
-							// 图标颜色跟随按钮文字色（含 Hover 状态）。
-							Icon(ar.icon, IconSizeDIP(internal.Rem(t, 0.55)))
-						})
-						btn.OnClick(func() {
-							if cfg.disabled || exhausted() {
-								return
+				anchor.Children(func() {
+					handlers := ui.Column().Style(
+						s.Height(contentH),
+						s.Width(0),
+						s.Opacity(0),
+						// 200ms EaseCSS 的 `.actions` all transition：Width + Opacity。
+						// hover 用与边框共用的即时 OnHover 信号，和边框同帧起跑；
+						// GroupHover 会晚一帧，208ms 边界检查会出现滞后。
+						s.When(func() bool { return actionsHover.Get() },
+							s.Width(handlerW), s.Opacity(1)),
+						s.GroupFocusWithin(s.Width(handlerW), s.Opacity(1)),
+						ui.Animate(&ui.Transition{
+							Animation: numberInputActionsMotion,
+							Width:     true,
+							Opacity:   true,
+						}),
+						// 与输入区之间的 1px 分隔线（antd action 的左边框）。
+						s.BorderWidth(0, 0, 0, 1),
+						s.BorderColor(s.Palette.Border),
+						// antd .actions { overflow: hidden }：hover 高度 50%→60% 时
+						// 另一按钮被顶到列底之外的部分裁掉，不溢出外框/相邻控件。
+						s.Overflow(s.Clip),
+					)
+					handlers.Children(func() {
+						hovers := []*ui.Signal[bool]{ui.NewSignal(false), ui.NewSignal(false)}
+						for i, ar := range []struct {
+							icon  string
+							label string
+							dir   float64
+						}{
+							{Up, loc().NumberIncrease, step},
+							{Down, loc().NumberDecrease, -step},
+						} {
+							exhausted := func() bool {
+								// 用 Get：在 Disabled 绑定里读取时跟随 value 变化。
+								return ar.dir > 0 && value.Get() >= hi || ar.dir < 0 && value.Get() <= lo
 							}
-							stepBy(ar.dir)
-						})
-					}
+							otherExhausted := func() bool {
+								// 另一按钮耗尽时它的 hover 也不应让当前项按 sibling 缩小。
+								return ar.dir > 0 && value.Get() <= lo || ar.dir < 0 && value.Get() >= hi
+							}
+							selfHover, otherHover := hovers[i], hovers[1-i]
+							battrs := []s.Attr{
+								s.Width(s.Fill),
+								// antd :205-208 声明 hover 高度 60%（另一项仍 50%），但
+								// browser 的 flex:auto 会按 flex-shrink 分配：实测
+								// Edge159 100px 容器最终 hovered 54.547 / sibling
+								// 45.453（60/110 与 50/110）。用两侧 hover 信号同步
+								// 驱动 Height（和恒等于 contentH），不依赖 MyGo Column
+								// 只压缩后一项的高度。
+								s.Height(func() float32 {
+									// antd 两项都 flex:auto：hover 只把该项的 basis 50→60；
+									// exhausted/disabled 项不增高但仍以 50 参与 shrink
+									// （不能 early return half：上项耗尽、悬停下项时应
+									// 50/110=13.636364 / 60/110=16.363636）。
+									selfBasis, otherBasis := float32(0.5), float32(0.5)
+									if selfHover.Get() && !exhausted() {
+										selfBasis = 0.6
+									}
+									if otherHover.Get() && !otherExhausted() {
+										otherBasis = 0.6
+									}
+									return contentH * selfBasis / (selfBasis + otherBasis)
+								}),
+								s.Align(s.Center),
+								s.Justify(s.Center),
+								s.Radius(r * 0.5),
+								// antd input-number/style/index.js:146-166：action 初始
+								// colorIcon（本库 TextTertiary），hover 只把文字色改为
+								// handleHoverColor=colorPrimary（不换背景），disabled 色
+								// 为 colorTextDisabled。
+								s.TextColor(internal.TextTertiary(t)),
+								// antd input-number/style/index.js:205-208：hover 非
+								// disabled 的 action 高度 50%→60%（200ms linear 随
+								// action 的 transition: all 过渡）；高度由上方两侧
+								// hover 信号驱动，s.Hover 这里只负责文字色。
+								s.Hover(s.TextColor(s.Palette.Accent)),
+								// antd input-number/style/index.js:156-157 的 :active 背景
+								// handleActiveBg = colorFillAlter（本地 internal.FillAlter(t)）。
+								s.Pressed(s.Background(internal.FillAlter(t))),
+								// 到达边界（或禁用）时保持静默外观，不残留悬停高亮。
+								s.Disabled(s.Background(s.Transparent), s.TextColor(internal.TextDisabled(t))),
+								// antd input-number action：`transition: all .2s linear`
+								//（悬停 / 按下 / 到达边界禁用的底色与文字色都走 200ms）；
+								// Pressed background handleActiveBg→colorFillAlter。
+								ui.Animate(&ui.Transition{
+									Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.Linear},
+									Colors:    true,
+									Height:    true,
+								}),
+							}
+							if ar.dir < 0 {
+								// antd action-down 的上边框：上下两个步进按钮之间的分隔线。
+								battrs = append(battrs, s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border))
+							}
+							// 朗读名走 Locale（antd 无该步进按钮的可访问名，antd 用方向键；
+							// 这里按钮可 Tab 聚焦，需要「增加数值 / 减少数值」的名称）。
+							btn := ui.ButtonBase().Style(battrs...).Label(ar.label).Disabled(func() bool {
+								return cfg.disabled || exhausted()
+							}).DimDisabled(false)
+							btn.OnHover(func(in bool) { selfHover.Set(in) })
+							btn.Children(func() {
+								// 图标颜色跟随按钮文字色（含 Hover 状态）。
+								Icon(ar.icon, IconSizeDIP(internal.Rem(t, 0.55)))
+							})
+							btn.OnClick(func() {
+								if cfg.disabled || exhausted() {
+									return
+								}
+								stepBy(ar.dir)
+							})
+						}
+					})
 				})
 			})
 		}

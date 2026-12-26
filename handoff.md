@@ -676,6 +676,12 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 151（goal round 151，2026-12-27 07:xx）
+
+- **关闭方向边界**：Round150固定槽内列左对齐（右缘随宽移动）；antd actions 右锚定（右缘固定、左缘向左）。直接同层加互补 Pose.X（base +22→active0）会因 Pose 领先Width一帧产生右缘回弹（112.539→109.976→111.589→...→113），未采用。
+- **实现**：`ant/input.go:825` numberInputActionsAnchorMotion（200ms EaseCSS、Delay16ms）；`:1074` 固定槽内新增外层 anchor Box（Width/Height Fill，base Pose.X=22，actionsHover When/GroupFocusWithin→X0，ui.Animate Pose）；内层 handlers 只做 Width0→22/Opacity0→1 200ms EaseCSS。外层延迟相位对齐后 X+Width恒定，右缘固定槽右界；槽 Clip/按钮线性高度颜色/Tab点击/输入区51保留。
+- **验证/边界**：正式reveal测试断言右缘113：进入x=105.502/w7.497734→96.801/16.198944→93.117/19.882889→92.019/20.980759→92/21，墨色和663→600→561→534→531；离开92/21→100.498/12.502266→109.199/3.801056→112.883/.117111→零宽，右侧全白。聚焦同向，点击12→13；完整ant+1556 golden通过、无golden/API变化、临时探针删日志`.audit/r160-*`。仅关闭方向边界；隐藏时输入区不扩宽（独立TextInput wrapper Width过渡可行但affix/clear动态宽未做）、无handleVisible选项、仅Light逐帧仍保留，goal active。
+
 ### Round 150（goal round 150，2026-12-27 07:xx）
 
 - **缺口/实现**：antd6.7.2 `input-number/style/token.js:4-18` 默认 handleVisible=auto→width0/opacity0，`style/index.js:171-200` root hover/focused→width22/opacity1，200ms CSS ease；旧本地常显列。`ant/input.go:815-820` numberInputActionsMotion；`:914` actionsHover共享OnHover（抽出inputFocusRingWithHover/inputFocusBorderWithHover，OnHover单槽不覆盖）；`:1060` 固定22px slot AlignStart+Overflow Clip，内层handlers默认Width0/Opacity0，s.When+GroupFocusWithin→22/1，Animate Width+Opacity；按钮原200ms linear Colors/Height、Tab/Enter/点击/aria保留，禁用只读不渲染。

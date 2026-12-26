@@ -3726,6 +3726,29 @@
 - 这是本地对 `ui.Show` 分支替换的两阶段适配：新旧色起点先画32ms再切换目标，因此比 antd 同按钮立即开始的曲线多一小段旧色驻留；起点用固定的 colorLink/success，不取点击瞬间真实 hover/pressed 色。恢复分支置于指针仍在按钮上的悬停场景；指针在成功态期间移开、键盘触发、快速重入等未逐像素测。颜色过渡不改变 Check/Copy 图标替换时点或其它操作单元；Dark/Compact/HighContrast 未另测，展开/折叠/编辑操作按钮仍未实现。无新 API，3秒时长不变。
 - 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性）仍保留；整体 goal 保持 active。
 
+## 159. Round 151：NumberInput 动作列收展改为右锚定（延迟16ms的外层 Pose.X 配对 Width）（2026-12-27，goal round 151）
+
+### 159.1 对照与由 Round150 留下的方向差
+
+- antd 6.7.2 `.actions` 是 absolute right / top / bottom 的右锚定盒（`input-number/style/index.js:171-200`）：width 从0→22时右缘固定在外框右内缘，左缘向左移动；离开时左缘向右收回。Round150 §158 已对齐默认隐藏、宽度/透明度200ms和输入区稳定，但固定槽内的列左对齐，宽度增长时是**左缘x92固定、右缘向右**；§158.4 当时把方向差登记为边界。
+- 尝试直接在同一内层列同时补 `Width` 与 `Pose.X`（base X=+22→active0）：探针发现 MyGo 的 Pose 比子列 Width 早一帧起跑，右缘在进入前段出现约3px回弹（112.539→109.976→111.589→112.470→…→113），不是恒右锚定，因此不采用为最终方案。
+
+### 159.2 实现
+
+- `ant/input.go:825` 新增 `numberInputActionsAnchorMotion = ui.Animation{Duration:200ms, Ease:internal.EaseCSS, Delay:16ms}`。
+- `ant/input.go:1074` 起在固定槽与内层 Width/Opacity 列之间新增外层 `anchor := ui.Box()`：宽/高跟随槽（Fill/contentH），base `Pose.X=handlerW(22)`；`s.When(actionsHover.Get)` 与 `s.GroupFocusWithin` 将 Pose.X 设为0；`ui.Animate{Animation: numberInputActionsAnchorMotion, Pose:true}`。内层 `handlers` 撤去 Pose，只保留原有的 Width=0→handlerW、Opacity=0→1（200ms EaseCSS）；按钮200ms linear Colors/Height、Tab/点击/语义均未动。外层16ms调度延迟使 Pose 与内层 Width 的逐帧相位对齐，X+Width = handlerW 恒定，右缘固定在槽右界。
+- 固定22px槽位与 `Overflow(Clip)` 保留，避免列收回瞬间子按钮画到外框外；输入区仍固定51px，不入动画字（Round150 的输入区边界不变）。
+
+### 159.3 验证
+
+- 更新并 PASS `ant/uiux_numberinput_actions_reveal_test.go:41::TestUIUXNumberInputActionRevealMotion`（360×180 Light Column padding24 v12 Range0–99）：进入 `hover` 首帧宽0/x114（右缘114仅为零宽几何），之后每16ms 帧：`x=105.502,w=7.497734,right=113,ink=663` → `x=96.801,w=16.198944,right=113,ink=600` → `x=93.117,w=19.882889,right=113,ink=561` → `x=92.019,w=20.980759,right=113,ink=534` → `x=92,w=21,right=113,ink=531` 停帧；右缘始终113，左缘单向113附近向左，墨色/width渐显仍在。离开：`x=92,w=21,right=113,ink=546`（MoveTo后首帧）→ `x=100.498,w=12.502266,right=113,ink=681` → `x=109.199,w=3.801056,right=113,ink=753` → `x=112.883,w=.117111,right=113,ink=765` →零宽停稳，外槽右侧 x115–144全白无溢出。聚焦同样右锚定，展开停稳 x92/w21/right113，点击增加 v12→13仍通过。
+- 正式测试现断言悬停中间帧/离开中间帧的 `X+W=113`、进入时 X递减且大于92、离开时右缘固定且 X递增；不再声称槽内左对齐。既有 Number tests、完整 `ant`、`TestControlScreenshots`（1556张）均 PASS；本轮只改中间帧动画，静止终态/golden无变化，无 API 变更。临时探针 `ant/r160_*` 已删，日志 `.audit/r160-*`。
+
+### 159.4 仍保留 / 边界
+
+- 关闭的是动作列的右锚定方向；Round150 §158.4 其它边界仍在：`handleVisible` 配置面未新增、隐藏时输入区不扩宽到 antd 动态72px、仅 Light standard 有逐帧像素断言、槽外右缘空白的静态回归仍由 screenshot/测试保护。**下一边界线索**：本轮独立 `TextInput` 探针确认“wrapper 自己静态 Width + `ui.Animate Width`、子 TextInput 用 Fill”能使内层宽度逐帧跟随（51→52.394→…→72→…→51，200ms Easing并停帧）；但 NumberInput 前缀/后缀/AllowClear 会使可用宽动态变化，直接固化双目标会冻结清除按钮显隐后的布局，未纳入本轮；仅登记为后续可行方向，不宣称已实现输入区扩宽。
+- 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms）仍保留；整体 goal 保持 active。
+
 ## 158. Round 150：NumberInput 动作列 handleVisible="auto" 的悬停/聚焦200ms宽与透明度展开（2026-12-27，goal round 150）
 
 ### 158.1 antd 对照与旧缺口
@@ -3738,7 +3761,7 @@
 - `ant/input.go:815-820` 新增 `numberInputActionsMotion`（200ms、`internal.EaseCSS`）；`:914` 建 `actionsHover := ui.NewSignal(false)`，`frame.Group()` 仅借 FocusWithin，边框与动作列共用这一个 OnHover 信号。新增内部 `inputFocusRingWithHover` / `inputFocusBorderWithHover`（`:240`、`:254`）以免第二次 `Element.OnHover` 覆盖边框绑定（MyGo 是单回调）；旧 `inputFocusRing` / `inputFocusBorder` 包装及它控件行为未变。
 - `ant/input.go:1060` 起，启用态外层为固定宽22×contentH 的 `slot`（`Align(Start)` + `Overflow(Clip)`），内层 `handlers` 默认 `Width(0)/Opacity(0)`；`s.When(actionsHover.Get)` 与 `s.GroupFocusWithin` 施加 `Width(handlerW)/Opacity(1)`，由 `ui.Animate{Width:true,Opacity:true}` 走200ms EaseCSS。禁用/只读仍不建动作列。按钮自身原有200ms linear 的 Colors/Height、Pressed 背景、朗读名与焦点/Tab/Enter 语义保留；隐藏时按钮仍在可访问树，FocusWithin（聚焦输入框或按钮）会展开；`:1189` 用共享 hover 信号调用重构后的边框/焦点环装配。
 - **输入区不参与动画**：曾尝试让列从0→22参与布局、输入区随之从72→51（Width过渡 + Size/Effect/Watch 传宽）；外层实测宽度确实变化、固定 Width(51) 也被 TextInput 接受，但 MyGo 单行 TextInput 不随包装层动态宽度逐帧重排，造成长值/光标被动作列覆盖的风险。最终保留固定22px槽位，输入区稳定在旧展开态51px，槽内列用固定槽 Clip 防离开首帧子按钮瞬时溢出到外框右缘。长值“123456789”目检与右缘像素回归覆盖该取舍。
-- 方向取舍：槽内列左对齐，hover 从槽左缘向右展开/离开从右向左收回；antd actions 右锚定，宽度增长时左缘向左移动。两者都是200ms宽+透明度渐显/渐隐，不宣称逐像素同方向。
+- 方向取舍：槽内列左对齐，hover 从槽左缘向右展开/离开从右向左收回；antd actions 右锚定，宽度增长时左缘向左移动。两者都是200ms宽+透明度渐显/渐隐，不宣称逐像素同方向。（**后续 Round151 §159 已关闭该方向边界**：延迟16ms的外层 Pose.X 让右缘恒定、左缘向左展开。）
 
 ### 158.3 验证
 
@@ -3749,7 +3772,7 @@
 
 ### 158.4 仍保留 / 边界
 
-- `handleVisible` 配置面未新增（没有 `NumberInputHandleVisible(true/false)` 选项，当前固定 antd 默认 auto）；隐藏时输入区不扩宽到 antd 的动态72px（保留稳定51px），槽内展开方向与 antd 右锚定相反，仅 Light standard 有逐帧像素断言（四档几何含 Light × Compact，Dark 仅静态 golden 隐藏态）。未改动作列静止/禁用/越界配色目标、200ms linear 高度/颜色、边框/分隔线/步进值/键盘/点击/API。
+- `handleVisible` 配置面未新增（没有 `NumberInputHandleVisible(true/false)` 选项，当前固定 antd 默认 auto）；隐藏时输入区不扩宽到 antd 的动态72px（保留稳定51px），槽内展开方向已由 Round151 §159 改为与 antd 一致的右锚定（右缘固定、左缘向左展开），仅 Light standard 有逐帧像素断言（四档几何含 Light × Compact，Dark 仅静态 golden 隐藏态）。未改动作列静止/禁用/越界配色目标、200ms linear 高度/颜色、边框/分隔线/步进值/键盘/点击/API。
 - 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms）仍保留；整体 goal 保持 active。
 
 ## 157. Round 149：Tooltip 悬停 100ms 入场延迟复核、逐帧回归与 mouseLeaveDelay 上游边界（2026-12-27，goal round 149）

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 151：NumberInput 动作列右锚定展开，延迟16ms Pose 与 Width 对齐（2026-12-27，goal round 151）
+
+- **对照/缺口**：antd `.actions` absolute right 锚定，width 0↔22展开/收回时右缘固定、左缘移动；Round150 §158 的固定槽列左对齐，右缘随宽度移动。直接同层加互补 Pose.X 会领先 Width 一帧，探针实测右缘112.539→109.976→111.589→112.470→…→113回弹，未采用。
+- **实现**：`ant/input.go:825` 新增 `numberInputActionsAnchorMotion`（200ms EaseCSS + Delay16ms）；`:1074` 固定槽内新增外层 anchor Box，base Pose.X=22、hover/FocusWithin→0，由独立 Pose 过渡驱动；内层 handlers 只留 Width 0→22/Opacity0→1。16ms延迟使外层位移与内层宽度相位一致，右缘恒定槽右界，槽 Clip、按钮Tab/点击/linear高度颜色、输入区51px均不变。
+- **验证/边界**：正式 `TestUIUXNumberInputActionRevealMotion` 更新为右缘恒113，左缘 hover 114→105.502→96.801→93.117→92.019→92；离开92→100.498→109.199→112.883→零宽且右侧x115–144全白；墨色/width渐显、聚焦展开、点击12→13仍PASS。完整ant+1556 golden通过且无静态变化/API变化。本轮关闭方向边界；隐藏时输入区不扩宽等其它边界仍在，goal active。临时探针删，日志`.audit/r160-*`。
+
 ### Round 150：NumberInput 动作列对齐 antd 默认 handleVisible="auto" 悬停/聚焦展开（2026-12-27，goal round 150）
 
 - **对照/缺口**：antd6.7.2 `input-number/style/token.js:4-18` 默认 handleVisible=auto→动作列 width0/opacity0；`style/index.js:171-200` 根 hover 或 focused 后 width22/opacity1、200ms CSS ease，action 自身200ms linear颜色/高度另算。旧本地 enabled 时列常显22px、输入区约51px，只有颜色/高度过渡。
