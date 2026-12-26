@@ -149,10 +149,11 @@ func ux3Center(r ui.Rect) ui.Point {
 	return ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 }
 
-// TestUIUXNumberInputSteppersAlwaysVisibleInsideFrame 回归用户截图：
-// 步进箭头常显（不再 hover/focus 才出现）；小/中/大/紧凑四档外框四边完整；
-// 输入框、两枚箭头都在外框内，箭头上下排列；不以指针/焦点为前提。
-func TestUIUXNumberInputSteppersAlwaysVisibleInsideFrame(t *testing.T) {
+// TestUIUXNumberInputSteppersRevealInsideFrame：antd InputNumber 默认
+// handleVisible="auto"（动作列静止隐藏、悬停/聚焦200ms展开）；小/中/大/
+// 紧凑四档显示后外框四边完整，输入框、两枚箭头都在外框内，箭头上下排列，
+// 槽内裁切不向框外溢出。隐藏时按钮仍在可访问树且可键盘聚焦。
+func TestUIUXNumberInputSteppersRevealInsideFrame(t *testing.T) {
 	loc := ant.DefaultLocale()
 	cases := []struct {
 		name string
@@ -181,19 +182,34 @@ func TestUIUXNumberInputSteppersAlwaysVisibleInsideFrame(t *testing.T) {
 			tt.Frame()
 			const x0, y0 float32 = 20, 20
 			in := uxTextAccessNamed(t, tt, "数量")
-			if !ux3Inside(in.Bounds, x0, y0, tc.w, tc.h, 1) {
-				t.Fatalf("输入区不在 %s 外框内（MinWidth(80)/MinHeight(28) 撑破外框回归）：input=%+v frame=(20,20,%.1f,%.1f)",
-					tc.name, in.Bounds, tc.w, tc.h)
-			}
 			inc := ux3AllNamed(tt, loc.NumberIncrease)
 			dec := ux3AllNamed(tt, loc.NumberDecrease)
 			if len(inc) != 1 || len(dec) != 1 {
-				t.Fatalf("默认静止态应始终可见且唯一：增加=%d 减少=%d（不能依赖 hover/focus 才出现）", len(inc), len(dec))
+				t.Fatalf("默认静止态仍应可访问且唯一（视觉隐藏不等于移除）：增加=%d 减少=%d", len(inc), len(dec))
 			}
 			for _, b := range []ui.AccessInfo{inc[0], dec[0]} {
 				if !b.Focusable {
 					t.Errorf("步进按钮 %q 应可键盘聚焦", b.Name)
 				}
+				if b.Bounds.W != 0 {
+					t.Errorf("默认静止态 %q 应隐藏（自动 handleVisible 初始宽0），实际 bounds=%+v", b.Name, b.Bounds)
+				}
+			}
+			// 悬停输入区：动作列200ms展开到22px槽，再检查四档几何与边框。
+			tt.MoveTo(ux3Center(in.Bounds))
+			tt.Advance(240 * time.Millisecond)
+			tt.Frame()
+			if tt.Animating() || tt.FrameRequested() {
+				t.Fatalf("%s 悬停展开动作列后仍未停稳", tc.name)
+			}
+			in = uxTextAccessNamed(t, tt, "数量")
+			inc = ux3AllNamed(tt, loc.NumberIncrease)
+			dec = ux3AllNamed(tt, loc.NumberDecrease)
+			if !ux3Inside(in.Bounds, x0, y0, tc.w, tc.h, 1) {
+				t.Fatalf("输入区不在 %s 外框内（MinWidth(80)/MinHeight(28) 撑破外框回归）：input=%+v frame=(20,20,%.1f,%.1f)",
+					tc.name, in.Bounds, tc.w, tc.h)
+			}
+			for _, b := range []ui.AccessInfo{inc[0], dec[0]} {
 				if !ux3Inside(b.Bounds, x0, y0, tc.w, tc.h, 1) {
 					t.Errorf("步进按钮 %q 不在 %s 外框内（箭头游离）：button=%+v frame=(20,20,%.1f,%.1f)",
 						b.Name, tc.name, b.Bounds, tc.w, tc.h)
@@ -297,9 +313,10 @@ func TestUIUXNumberInputHiddenSteppersWhenDisabledOrReadonly(t *testing.T) {
 	}
 }
 
-// TestUIUXNumberInputSteppersNoJumpAndClickSteps：hover / 聚焦不改变输入区或箭头
-// 的位置（常显 → 无跳位），点箭头按 NumberStep 增减并触发 OnChange。
-func TestUIUXNumberInputSteppersNoJumpAndClickSteps(t *testing.T) {
+// TestUIUXNumberInputSteppersRevealAndClickSteps：自动 handleVisible 下
+// 输入区尺寸位置始终稳定（不因 actions 展开而跳），只有动作列按200ms过渡
+// 从宽0显形；聚焦保持同一展开布局，显示后点箭头按 NumberStep 增减并触发 OnChange。
+func TestUIUXNumberInputSteppersRevealAndClickSteps(t *testing.T) {
 	loc := ant.DefaultLocale()
 	v := ui.NewSignal(3.0)
 	changes := 0
@@ -323,29 +340,41 @@ func TestUIUXNumberInputSteppersNoJumpAndClickSteps(t *testing.T) {
 		return in.Bounds, inc[0].Bounds, dec[0].Bounds
 	}
 	in0, inc0, dec0 := snapshot()
-	// hover 输入区：形状/位置不得变化（旧实现 hover 才把 22px 动作列插进来）。
+	if in0.W != 51 || inc0.W != 0 || dec0.W != 0 {
+		t.Fatalf("初始应为输入区宽51、动作列隐藏宽0：in=%+v inc=%+v dec=%+v", in0, inc0, dec0)
+	}
+	// hover 输入区：输入区不跳位；动作列在固定22px槽内展开到21px。
 	tt.MoveTo(ux3Center(in0))
-	tt.Advance(500 * time.Millisecond)
+	tt.Advance(240 * time.Millisecond)
 	tt.Frame()
 	inH, incH, decH := snapshot()
-	if inH != in0 || incH != inc0 || decH != dec0 {
-		t.Errorf("hover 引发步进列/输入区跳位：before=%+v,%+v,%+v after=%+v,%+v,%+v", in0, inc0, dec0, inH, incH, decH)
+	if inH != in0 {
+		t.Errorf("hover 造成输入区跳位：before=%+v after=%+v", in0, inH)
 	}
-	// 聚焦输入区：同样不得改变布局。
-	tt.ClickAt(ux3Center(in0))
+	if incH.W != 21 || decH.W != 21 {
+		t.Errorf("hover 动作列应展开为21px宽，实际 inc=%+v dec=%+v", incH, decH)
+	}
+	if incH.X < inH.X+inH.W || decH.X < inH.X+inH.W {
+		t.Errorf("展开动作列与输入区重叠：input right=%.2f inc=%+v dec=%+v", inH.X+inH.W, incH, decH)
+	}
+	if tt.Animating() || tt.FrameRequested() {
+		t.Errorf("hover 展开240ms后仍未停稳")
+	}
+	// 聚焦输入区：已展开的布局保持稳定（不能因 FocusWithin 再跳一次）。
+	tt.ClickAt(ux3Center(inH))
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
 	inF, incF, decF := snapshot()
-	if inF != in0 || incF != inc0 || decF != dec0 {
-		t.Errorf("聚焦引发步进列/输入区跳位：before=%+v,%+v,%+v after=%+v,%+v,%+v", in0, inc0, dec0, inF, incF, decF)
+	if inF != inH || incF != incH || decF != decH {
+		t.Errorf("聚焦引发第二次展开/跳位：hover=%+v,%+v,%+v focus=%+v,%+v,%+v", inH, incH, decH, inF, incF, decF)
 	}
 	// 点击增加 → 4；点击减少 → 3。
-	tt.ClickAt(ux3Center(inc0))
+	tt.ClickAt(ux3Center(incH))
 	tt.Frame()
 	if got := v.Get(); got != 4 {
 		t.Fatalf("点击「增加数值」后 value=%v，want 4", got)
 	}
-	tt.ClickAt(ux3Center(dec0))
+	tt.ClickAt(ux3Center(decH))
 	tt.Frame()
 	if got := v.Get(); got != 3 {
 		t.Fatalf("点击「减少数值」后 value=%v，want 3", got)

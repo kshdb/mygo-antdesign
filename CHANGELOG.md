@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 150：NumberInput 动作列对齐 antd 默认 handleVisible="auto" 悬停/聚焦展开（2026-12-27，goal round 150）
+
+- **对照/缺口**：antd6.7.2 `input-number/style/token.js:4-18` 默认 handleVisible=auto→动作列 width0/opacity0；`style/index.js:171-200` 根 hover 或 focused 后 width22/opacity1、200ms CSS ease，action 自身200ms linear颜色/高度另算。旧本地 enabled 时列常显22px、输入区约51px，只有颜色/高度过渡。
+- **实现**：`ant/input.go:815-820` 新增 actions 200ms EaseCSS；`:914` actionsHover 与边框共用 OnHover（抽出 inputFocusRingWithHover/inputFocusBorderWithHover），Group只借FocusWithin。`:1060` 起固定22px slot（AlignStart+Overflow Clip）内嵌列，默认 Width0/Opacity0，s.When+GroupFocusWithin 展开 Width/Opacity；按钮 Tab/点击与原200ms linear高度颜色不动。输入区固定51px不参与重排，避免MyGo TextInput动态宽度导致长值/光标遮挡；隐藏时不扩宽、槽内由左向右展开（antd右锚定向左）登记边界。
+- **验证**：新`ant/uiux_numberinput_actions_reveal_test.go:41::TestUIUXNumberInputActionRevealMotion` PASS：初始列w0白底无帧；悬停后0→8.111→16.417→19.934→20.982→21停稳，墨色和636→564→528（Opacity中间），输入区w51全程且与x92列不重叠；离开21→12.889→4.583→1.066→0、外框右x115–144全白无溢出；聚焦展开并点击12→13。旧常显/颜色/高度/点击测试先揭示再测并加无重叠/无溢出断言；完整ant+1556 golden（16张NumberInput基线重生成）PASS。探针删，日志`.audit/r159-*`。
+- **边界**：未新增handleVisible配置面；隐藏时输入区不扩宽到antd动态宽、展开方向差；逐帧像素仅Light standard。旧backlog不变，goal active。
+
 ### Round 149：固化 Tooltip 悬停100ms入场延迟并登记离场边界（2026-12-27，goal round 149）
 
 - **对照/结论**：antd6.7.2 `es/tooltip/index.js:76-77` mouseEnterDelay/mouseLeaveDelay 默认均0.1s。`ant/bridge.go:43-47` 已设 `Theme.TooltipDelay=100ms`；旧`ant/uiux_type_test.go:275` 只等700ms无法防600ms回归。探针（480×220 Light Columnpad40 Tooltip+Button）悬停前无提示，+96ms仍无，+112ms文本首现（100ms+16ms帧量化），+500ms仍在；离场首帧文本即消失。

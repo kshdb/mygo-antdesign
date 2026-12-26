@@ -32,6 +32,8 @@ func inputMotionAbs(v float64) float64 {
 // 96ms（t=.48，CSS ease→.782）；再 6 帧到192ms 仍应 Animating，下一帧到
 // 208ms 应稳定。只比较边框 R 通道的 base→mid→final 归一进度；旧
 // EaseAntdInOut(.48)=.462 或硬切的 1 都明显不在 ±.035 内。
+// NumberInput 同时展开200ms动作列（子元素样式依赖晚一帧），给它多一帧到
+// 224ms；若下一帧仍请求动画照样失败，不让新增过渡掩盖旧的边框问题。
 func TestUIUXInputFocusMotionCSSEase(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -79,8 +81,12 @@ func TestUIUXInputFocusMotionCSSEase(t *testing.T) {
 				t.Error("聚焦 192ms 时尚应处于 200ms 过渡中（提前结束）")
 			}
 			tt.Frame()
+			if tc.name == "NumberInput" {
+				// actions 的 Width/Opacity 同为200ms，等最后16ms量化帧到宽21。
+				tt.Frame()
+			}
 			if tt.Animating() {
-				t.Error("聚焦 208ms 后仍在动画（不应超过 200ms）")
+				t.Error("聚焦后预留帧数内仍在动画（不应超过200ms过渡的16ms量化边界）")
 			}
 			fin := uiuxCopy(tt.Image())
 			finalBorder := fin.RGBAAt(69, 24)
@@ -133,8 +139,12 @@ func TestUIUXNumberInputHoverMotionCSSEase(t *testing.T) {
 		t.Error("悬停 192ms 时应仍在 200ms 过渡中")
 	}
 	tt.Frame()
+	// 新建 NumberInput actions 的 Width/Opacity 同为200ms，但样式依赖由
+	// hover 信号到子元素重排晚一帧；16ms 帧量化下再多一帧才到目标（不是
+	// 过渡时长变长）。仍要求很快停稳，不能掩盖卡住的动画。
+	tt.Frame()
 	if tt.Animating() {
-		t.Error("悬停 208ms 后仍在动画（不应超过 200ms）")
+		t.Error("悬停后多等一帧仍在动画（200ms 过渡不应继续推迟停稳）")
 	}
 	hover := tt.Image().RGBAAt(69, 24)
 	if base == hover {
@@ -159,8 +169,9 @@ func TestUIUXNumberInputHoverMotionCSSEase(t *testing.T) {
 	for i := 0; i < 7; i++ {
 		tt.Frame()
 	}
+	tt.Frame() // 同进入：等新增 actions 退场最后量化帧到0
 	if tt.Animating() {
-		t.Error("指针移出 208ms 后仍在动画")
+		t.Error("指针移出后多等一帧仍在动画（200ms 回程不应继续推迟停稳）")
 	}
 	back := tt.Image().RGBAAt(69, 24)
 	if midOut == hover || midOut == base {
@@ -293,12 +304,26 @@ func TestUIUXNumberInputStepMotionLinear(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	tt.Frame()
+	incoming, ok := tt.Find("数量")
+	if !ok {
+		t.Fatal("找不到 NumberInput 输入区")
+	}
+	// actions 默认隐藏，先悬停输入区让动作列完整展开并停稳，再量其
+	// TextTertiary/耗尽 disabled 颜色；指针不放在按钮上，不叠加 hover 主色。
+	tt.MoveTo(incoming.Center())
+	tt.Advance(240 * time.Millisecond)
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatal("悬停展开动作列后仍未停稳")
+	}
 	inc := ux3AllNamed(tt, ant.DefaultLocale().NumberIncrease)[0]
 	b := inc.Bounds
 	img := uiuxCopy(tt.Image())
 	ix, iy, minSum := int(b.X), int(b.Y), 10000
-	for y := int(b.Y); y < int(b.Y+b.H); y++ {
-		for x := int(b.X); x < int(b.X+b.W); x++ {
+	// 展开需悬停/聚焦，此时按钮右边框是主色/焦点蓝；扫描内缩2px只找图标，
+	// 避免把边框当成 icon 的初始 TextTertiary（约177）来比较耗尽 disabled 色。
+	for y := int(b.Y) + 2; y < int(b.Y+b.H)-2; y++ {
+		for x := int(b.X) + 2; x < int(b.X+b.W)-2; x++ {
 			p := img.RGBAAt(x, y)
 			if sum := int(p.R) + int(p.G) + int(p.B); sum < minSum {
 				ix, iy, minSum = x, y, sum

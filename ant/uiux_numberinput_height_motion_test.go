@@ -29,6 +29,18 @@ func TestUIUXNumberInputStepHoverHeightMotion(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	tt.Frame()
+	input, ok := tt.Find("数量")
+	if !ok {
+		t.Fatal("找不到 NumberInput 输入区")
+	}
+	// actions 默认隐藏：先悬停输入区展开整列，再以展开后的按钮几何测高度。
+	// 指针留在输入区，不叠加按钮自己的 hover 增高。
+	tt.MoveTo(input.Center())
+	tt.Advance(240 * time.Millisecond)
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatal("悬停展开 NumberInput 动作列后仍未停稳")
+	}
 	inc := ux3AllNamed(tt, ant.DefaultLocale().NumberIncrease)[0]
 	dec := ux3AllNamed(tt, ant.DefaultLocale().NumberDecrease)[0]
 	absf := func(x float32) float32 {
@@ -116,8 +128,9 @@ func TestUIUXNumberInputStepHoverHeightMotion(t *testing.T) {
 	checkH("恢复可步进后上按钮", incBack.Bounds.H, 16.363636)
 	checkH("恢复可步进后下按钮", decBack.Bounds.H, 13.636364)
 
-	// 移出：两项都走回 15/15；不在文字/背景上做额外断言。
-	tt.MoveTo(ui.Point{X: 2, Y: 170})
+	// 指针离开步进按钮但仍留在输入区：动作列保持展开，两项走回 15/15。
+	// 若移到外框外，按 antd 默认 actions 会隐藏，无法再观察按钮高度。
+	tt.MoveTo(input.Center())
 	tt.Advance(16 * time.Millisecond)
 	for i := 0; i < 40 && tt.FrameRequested(); i++ {
 		tt.Advance(16 * time.Millisecond)
@@ -183,6 +196,14 @@ func TestUIUXNumberInputStepExhaustedSiblingHeightMotion(t *testing.T) {
 	defer tt.Close()
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	tt.Frame()
+	input, ok := tt.Find("数量")
+	if !ok {
+		t.Fatal("找不到 NumberInput 输入区")
+	}
+	// actions 默认隐藏：悬停输入区展开整列并停稳后，再看初始主/次按钮高度15。
+	tt.MoveTo(input.Center())
+	tt.Advance(240 * time.Millisecond)
 	tt.Frame()
 	absf := func(x float32) float32 {
 		if x < 0 {

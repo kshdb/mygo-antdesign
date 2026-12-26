@@ -400,7 +400,7 @@ var pageSummary = map[string]string{
 	"TextInput":    "输入框：前缀/后缀、密码、字数限制、清除与三档尺寸。",
 	"TextArea":     "多行文本输入，可设行数与最大长度。",
 	"SearchInput":  "搜索框：回车提交触发搜索；默认白底描边图标按钮，SearchEnterButton 可切主色实底。",
-	"NumberInput":  "数字输入框：范围与步进约束；上下步进按钮常显、Tab 可达，三档尺寸外框完整。",
+	"NumberInput":  "数字输入框：范围与步进约束；悬停或聚焦时展开上下步进按钮、Tab 可达，三档尺寸外框完整。",
 	"DateInput":    "日期选择框：可输入日期或从日历面板选择（antd DatePicker 风格）。",
 	"TimeInput":    "时间选择：点击右侧时钟按钮打开 HH/MM 面板，也可按区域 12/24 小时制分段输入、↑↓ 步进。",
 	"Form":         "表单：纵向标签 + 必填校验 + 帮助/错误文字。",

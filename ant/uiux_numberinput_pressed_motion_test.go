@@ -30,6 +30,18 @@ func TestUIUXNumberInputStepPressedBackgroundTransition(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	tt.Frame()
+	input, ok := tt.Find("数量")
+	if !ok {
+		t.Fatal("找不到 NumberInput 输入区")
+	}
+	// actions 默认隐藏：先悬停输入区展开整列并停稳，指针不放在按钮上，
+	// 这样初始图标仍是 TextTertiary 而非 hover 主色。
+	tt.MoveTo(input.Center())
+	tt.Advance(240 * time.Millisecond)
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatal("悬停展开 NumberInput 动作列后仍未停稳")
+	}
 	inc, ok := tt.AccessByRole(ui.RoleButton, ant.DefaultLocale().NumberIncrease)
 	if !ok {
 		t.Fatal("找不到「增加数值」步进按钮")
@@ -42,8 +54,10 @@ func TestUIUXNumberInputStepPressedBackgroundTransition(t *testing.T) {
 	}
 	img := uiuxCopy(tt.Image())
 	ix, iy, minSum := int(b.X), int(b.Y), 10000
-	for y := int(b.Y); y < int(b.Y+b.H); y++ {
-		for x := int(b.X); x < int(b.X+b.W); x++ {
+	// 展开需悬停/聚焦，右边框为状态色；内缩2px只扫描 icon，初始才仍是
+	// TextTertiary 灰（约177），后续按下/恢复/耗尽都量同一图标像素。
+	for y := int(b.Y) + 2; y < int(b.Y+b.H)-2; y++ {
+		for x := int(b.X) + 2; x < int(b.X+b.W)-2; x++ {
 			p := img.RGBAAt(x, y)
 			if sum := int(p.R) + int(p.G) + int(p.B); sum < minSum {
 				ix, iy, minSum = x, y, sum
@@ -158,8 +172,9 @@ func TestUIUXNumberInputStepPressedBackgroundTransition(t *testing.T) {
 		t.Errorf("取消按下后仍应保持 hover colorPrimary，max(B-R)=%d", cancelBlue)
 	}
 
-	// 移出：hover 文字色回 colorIcon/TextTertiary，背景保持白。
-	tt.MoveTo(ui.Point{X: 2, Y: 170})
+	// 离开步进按钮但仍在输入区：动作列保持展开，hover 文字色回
+	// colorIcon/TextTertiary，背景保持白，随后能继续测耗尽禁用色。
+	tt.MoveTo(input.Center())
 	tt.Advance(16 * time.Millisecond)
 	for i := 0; i < 40 && tt.FrameRequested(); i++ {
 		tt.Advance(16 * time.Millisecond)

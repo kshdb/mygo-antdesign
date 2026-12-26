@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 150（goal round 150，2026-12-27 07:xx）
+
+- **缺口/实现**：antd6.7.2 `input-number/style/token.js:4-18` 默认 handleVisible=auto→width0/opacity0，`style/index.js:171-200` root hover/focused→width22/opacity1，200ms CSS ease；旧本地常显列。`ant/input.go:815-820` numberInputActionsMotion；`:914` actionsHover共享OnHover（抽出inputFocusRingWithHover/inputFocusBorderWithHover，OnHover单槽不覆盖）；`:1060` 固定22px slot AlignStart+Overflow Clip，内层handlers默认Width0/Opacity0，s.When+GroupFocusWithin→22/1，Animate Width+Opacity；按钮原200ms linear Colors/Height、Tab/Enter/点击/aria保留，禁用只读不渲染。
+- **关键取舍/证据**：若列参与布局从0→22，外层实测收缩72→51但单行TextInput内层不跟随（固定Width51才生效）→长值/光标被列覆盖；最终输入区固定51、槽内列揭示并Clip防离开首帧外溢。探针删，日志`.audit/r159-*`：初始列w0白、输入w51；悬停16ms8.111→16.417→19.934→20.982→21停稳、墨和636→564→528；离开首帧仍显示，12.889/660→4.583/732→0，右槽外x115–144全白；聚焦展开并点击12→13。新正式`ant/uiux_numberinput_actions_reveal_test.go:41::TestUIUXNumberInputActionRevealMotion` PASS。
+- **回归/基线**：旧常显测重命名SteppersRevealInsideFrame四档/RevealAndClickSteps；高度/颜色/按压用例先悬停揭示再测，icon扫描内缩2排除状态边框；Number tests/full ant PASS。16张golden（input-03/11/27/45×light/dark×standard/compact）默认隐藏动作列，验路径删重生成后TestControlScreenshots PASS且仍1556；不增API。源码注释/samples/pages描述改，审计§158及旧边界§35.3/§115.4/§116.4/§9.2前向注记。
+- **边界**：无handleVisible选项（固定auto），隐藏时输入区不扩宽、槽内左对齐向右展开而非antd右锚定向左；逐帧像素仅Light standard，四档几何含light compact，dark仅初始golden。旧backlog不变，goal active；收尾gates/push核实。
+
 ### Round 149（goal round 149，2026-12-27 06:xx）
 
 - **复核/结论**：antd6.7.2 `tooltip/index.js:76-77` mouseEnterDelay与mouseLeaveDelay默认均0.1s。`ant/bridge.go:43-47` 已把Theme.TooltipDelay=100ms（原MyGo600ms），入场延迟已对齐；旧`ant/uiux_type_test.go:275`只Advance700ms，不足以防回归。

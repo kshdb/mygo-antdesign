@@ -1,0 +1,207 @@
+package ant_test
+
+import (
+	"image"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/lishuangquan1987/mygo-antdesign/v2/ant"
+)
+
+// uiuxNumberInputActionsInk 返回矩形内最深的 R+G+B（白底为765）。
+// NumberInput 标准档的步进图标有抗锯齿，取最深笔画即可稳定量透明度；
+// 矩形为空（收缩到0宽）也按无墨色返回765。
+func uiuxNumberInputActionsInk(img *image.RGBA, r ui.Rect) int {
+	minSum := 765
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			p := img.RGBAAt(x, y)
+			if sum := int(p.R) + int(p.G) + int(p.B); sum < minSum {
+				minSum = sum
+			}
+		}
+	}
+	return minSum
+}
+
+// TestUIUXNumberInputActionRevealMotion：antd 6.7.2 input-number/style/index.js:
+// 171-200 的 handleVisible="auto" 默认动作列 width=handleVisibleWidth(0)、
+// opacity=0；悬停或 focused 后 width=handleWidth(22px)、opacity=1，动作列
+// 200ms EaseCSS（缺省 timing-function），内部 action 仍走自己的200ms linear。
+// 旧实现始终显示宽22px的动作列，输入区只有51px，没有展开动画。
+//
+// 本地用固定22px槽位+槽内200ms Width/Opacity列：MyGo 单行 TextInput 不随
+// 父级过渡收缩，保持输入区51px可避免其文字/光标被动作列盖住（已用长值
+// “123456789”截图复核）；代价是隐藏时输入区不扩宽，见台账 §158 边界。
+// 槽位 Overflow Clip 防止内部列缩回时子按钮瞬时画到外框右侧。动作列在
+// 槽内左对齐展开/收回（antd右锚定向左展开），透明与宽度中间帧均可见。
+func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
+	v := ui.NewSignal(12.0)
+	tt := ui.NewTester(func() {
+		ant.Apply(ant.Light())
+		ui.Column().Style(s.Padding(24)).Children(func() {
+			ant.NumberInput(v, ant.NumberRange(0, 99), ant.AriaLabel("数量"))
+		})
+	}, 360, 180)
+	defer tt.Close()
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	input, ok := tt.Find("数量")
+	if !ok {
+		t.Fatal("找不到 NumberInput 输入区")
+	}
+	actions := func() (inc, dec ui.AccessInfo) {
+		t.Helper()
+		incName := ux3AllNamed(tt, ant.DefaultLocale().NumberIncrease)
+		decName := ux3AllNamed(tt, ant.DefaultLocale().NumberDecrease)
+		if len(incName) == 0 || len(decName) == 0 {
+			t.Fatalf("找不到步进按钮：增加=%d 减少=%d", len(incName), len(decName))
+		}
+		return incName[0], decName[0]
+	}
+	if input.W != 51 {
+		t.Fatalf("初始输入区宽=%.1f，want 51（展开态仍必须保留的文字宽度）", input.W)
+	}
+	inc, dec := actions()
+	if inc.Bounds.W != 0 || dec.Bounds.W != 0 {
+		t.Fatalf("初始动作列应 width=0/opacity=0，实际 inc=%+v dec=%+v", inc.Bounds, dec.Bounds)
+	}
+	// 槽内内容区，避开 x113 的外框描边（初始边框抗锯齿的 minRGBSum 约651）。
+	slot := ui.Rect{X: 94, Y: 27, W: 16, H: 26}
+	outside := ui.Rect{X: 115, Y: 24, W: 30, H: 32}
+	if ink := uiuxNumberInputActionsInk(tt.Image(), slot); ink != 765 {
+		t.Fatalf("初始动作槽 minRGBSum=%d，want 765（完全透明不可见）", ink)
+	}
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatal("初始静态不应请求动画帧")
+	}
+
+	// ===== 悬停进入：Width 与 Opacity 同时200ms过渡 =====
+	tt.MoveTo(input.Center())
+	if !tt.Animating() || !tt.FrameRequested() {
+		t.Fatal("悬停 NumberInput 后动作列展开未驱动 MyGo 帧循环")
+	}
+	inc, _ = actions()
+	if inc.Bounds.W != 0 {
+		t.Fatalf("MoveTo 首帧动作列应仍从0宽起跳，实际 %.6f", inc.Bounds.W)
+	}
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	inc, dec = actions()
+	mid1W := inc.Bounds.W
+	if mid1W <= 0 || mid1W >= 21 || dec.Bounds.W != mid1W {
+		t.Fatalf("悬停+16ms 动作列应为同一中间宽 (0,21)，实际 inc=%.6f dec=%.6f", mid1W, dec.Bounds.W)
+	}
+	mid1Ink := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds)
+	if mid1Ink >= 765-2 || mid1Ink <= 528 {
+		// 初帧图标已从全隐向 hover 主色（最深和528）变化；比终态更浅
+		// 说明 opacity 也在走，而不是把已全不透明的图标直接裁宽。
+		t.Fatalf("悬停首中间帧动作列 minRGBSum=%d，应在(528,763)之间", mid1Ink)
+	}
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	inc, _ = actions()
+	mid2W := inc.Bounds.W
+	if mid2W <= mid1W || mid2W >= 21 {
+		t.Fatalf("悬停+32ms 动作列应继续变宽且未停稳：mid1=%.6f mid2=%.6f", mid1W, mid2W)
+	}
+	mid2Ink := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds)
+	if mid2Ink <= 528 || mid2Ink >= 765-2 {
+		t.Fatalf("悬停第二中间帧动作列 minRGBSum=%d，应比首帧更深但未到全显528", mid2Ink)
+	}
+	if got, _ := tt.Find("数量"); got.W != 51 {
+		t.Fatalf("悬停展开中输入区宽=%.3f，应始终固定51不被动作列挤压", got.W)
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	inc, dec = actions()
+	if inc.Bounds.W != 21 || dec.Bounds.W != 21 || inc.Bounds.X != 92 {
+		t.Fatalf("悬停停稳动作列 inc=%+v dec=%+v，want x=92 width=21", inc.Bounds, dec.Bounds)
+	}
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatal("悬停停稳后不应继续请求帧")
+	}
+	if got, _ := tt.Find("数量"); got.W != 51 {
+		t.Fatalf("悬停停稳输入区宽=%.3f，want 51，不能与动作列重叠", got.W)
+	}
+	finalInk := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds)
+	if finalInk <= 0 {
+		t.Fatalf("展开停稳动作列未画出图标，minRGBSum=%d", finalInk)
+	}
+	if outsideInk := uiuxNumberInputActionsInk(tt.Image(), outside); outsideInk != 765 {
+		t.Fatalf("展开停稳槽外右侧出现墨色 minRGBSum=%d，动作列溢出了外框", outsideInk)
+	}
+
+	// ===== 悬停离开：先在槽内收拢并淡出，再停稳到不可见 =====
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
+	if !tt.Animating() || !tt.FrameRequested() {
+		t.Fatal("指针离开 NumberInput 后动作列收回未驱动帧循环")
+	}
+	if outsideInk := uiuxNumberInputActionsInk(tt.Image(), outside); outsideInk != 765 {
+		t.Fatalf("离开首帧槽外右侧出现墨色 minRGBSum=%d（旧 Align(End) 方案曾在此把箭头画到框外）", outsideInk)
+	}
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	inc, dec = actions()
+	leave1W := inc.Bounds.W
+	if leave1W <= 0 || leave1W >= 21 || dec.Bounds.W != leave1W || inc.Bounds.X != 92 {
+		t.Fatalf("离开+16ms 动作列应在槽内收拢到中间宽：inc=%+v dec=%+v", inc.Bounds, dec.Bounds)
+	}
+	leave1Ink := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds)
+	if leave1Ink <= finalInk || leave1Ink >= 765-2 {
+		t.Fatalf("离开首中间帧 minRGBSum=%d，应比悬停终态浅且仍可见（final=%d）", leave1Ink, finalInk)
+	}
+	if outsideInk := uiuxNumberInputActionsInk(tt.Image(), outside); outsideInk != 765 {
+		t.Fatalf("离开首中间帧槽外右侧出现墨色 minRGBSum=%d", outsideInk)
+	}
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	inc, _ = actions()
+	leave2W := inc.Bounds.W
+	if leave2W <= 0 || leave2W >= leave1W {
+		t.Fatalf("离开第二帧动作列应更窄：leave1=%.6f leave2=%.6f", leave1W, leave2W)
+	}
+	if outsideInk := uiuxNumberInputActionsInk(tt.Image(), outside); outsideInk != 765 {
+		t.Fatalf("离开第二中间帧槽外右侧出现墨色 minRGBSum=%d", outsideInk)
+	}
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	inc, dec = actions()
+	if inc.Bounds.W != 0 || dec.Bounds.W != 0 || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("离开停稳动作列应为0宽且停帧：inc=%+v dec=%+v animating=%v requested=%v", inc.Bounds, dec.Bounds, tt.Animating(), tt.FrameRequested())
+	}
+	if ink := uiuxNumberInputActionsInk(tt.Image(), slot); ink != 765 {
+		t.Fatalf("离开停稳动作槽 minRGBSum=%d，want 765", ink)
+	}
+
+	// ===== 键盘聚焦也会展开，展开后步进按钮仍可点击 =====
+	if err := tt.Focus("数量"); err != nil {
+		t.Fatalf("键盘聚焦 NumberInput 失败: %v", err)
+	}
+	if !tt.Animating() || !tt.FrameRequested() {
+		t.Fatal("键盘聚焦 NumberInput 后动作列展开未驱动帧循环")
+	}
+	tt.Advance(240 * time.Millisecond)
+	tt.Frame()
+	inc, _ = actions()
+	if inc.Bounds.W != 21 || inc.Bounds.X != 92 {
+		t.Fatalf("聚焦停稳动作列=%+v，want x=92 width=21", inc.Bounds)
+	}
+	if ink := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds); ink >= 765-2 {
+		t.Fatalf("聚焦停稳动作列仍不可见，minRGBSum=%d", ink)
+	}
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatal("聚焦展开停稳后不应继续请求帧")
+	}
+	before := v.Peek()
+	if err := tt.Click(ant.DefaultLocale().NumberIncrease); err != nil {
+		t.Fatalf("点击展开后的增加按钮失败: %v", err)
+	}
+	if v.Peek() != before+1 {
+		t.Fatalf("点击增加按钮后值=%.0f，want %.0f", v.Peek(), before+1)
+	}
+}
