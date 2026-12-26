@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 142：Slider/RangeSlider 值气泡在窗口顶部自动翻转到手柄下方（2026-12-27，goal round 142）
+
+- **边界修复**：antd Slider 值气泡通过 `SliderTooltip.js:32-37` 渲染 Tooltip；`tooltip/index.js:39-43` 默认 `placement='top'` 且 `autoAdjustOverflow=true`。本地 `sliderValueBubble` 原固定画手柄上方，窗口顶部时越过上缘被裁掉（480×140 Light无padding旧探针：单Slider聚焦上方/下方气泡暗像素均0、仅 halo80；RangeSlider聚焦低柄同样0）。修后上方空间不足 `b.Y<0` 时画到手柄下缘+8px gap，普通有空间仍居上。
+- **实现/验证**：`ant/slider.go:104-114 sliderValueBubble` 增 `attachBottom` 窗口坐标，`:110` 条件翻转；单柄 `:266`、Range低/高柄 `:641,:644` 传完整上下缘。无新API/颜色/尺寸/间距，触发条件与其它滑轨/手柄/焦点行为不变。新 `ant/uiux_slider_bubble_flip_test.go:20::TestUIUXSliderValueBubbleFlipsAtWindowTop` 2子测PASS：顶部单Slider聚焦后下方877暗像素(bbox94..125/30..54)、Range低柄881(bbox67..98/30..54)，旧态均0；既有气泡/焦点/halo测试PASS。full ant PASS、1556 golden PASS无变；临时探针删，日志`.audit/r151-*`。
+- **边界**：仅窗口顶部垂直翻转；不处理横向溢出、上下都溢出、父容器局部裁切、Tooltip箭头/全自适应等；像素仅Light standard两贴顶场景，Dark/Compact/HighContrast/高柄翻转/拖动中切换未逐测；旧台账贴顶边界已注记部分关闭。旧backlog不变，goal active。
+
 ### Round 141：Confirm 隐藏图标选项 `ConfirmShowIcon`（2026-12-27，goal round 141）
 
 - **新增选项**：antd6.7.2 `ConfirmDialog.js:53-70` 支持 `icon:null/false` 隐藏默认图标（hasIcon=false→body `-no-icon`，`modal/style/confirm.js:56-58` paragraph maxWidth100%）。本地 Confirm 原无条件画22px badge；新增 `ConfirmShowIcon(b bool) ModalOption`，默认 true 保持原图，false 隐藏 badge 且去掉22px图标+12px gap→标题/正文左移34px（900宽实测x300→266），对齐仍成立；确定按钮/焦点/危险色/ConfirmType/布局其它项不变，普通 Modal 忽略。

@@ -247,7 +247,7 @@
 
 | 域 | 本轮关闭（代表项） | 仍剩余 / 上游边界 |
 | --- | --- | --- |
-| Button / Slider / Rating | 值气泡、过渡、marks、Rating 语义+Size、阴影、disabled/hover、FloatButton 长描述（feedback 域） | RangeSlider Tab 到高柄不改值时活动柄不切换（MyGo 引擎消费 Tab、`FocusWithin` 仅 bool，无 focused 子节点 API）；值气泡画在 DrawOver、贴顶可能裁剪；Rating 每星一个 Tab 站（同 rc-rate） |
+| Button / Slider / Rating | 值气泡、过渡、marks、Rating 语义+Size、阴影、disabled/hover、FloatButton 长描述（feedback 域） | RangeSlider Tab 到高柄不改值时活动柄不切换（MyGo 引擎消费 Tab、`FocusWithin` 仅 bool，无 focused 子节点 API）；值气泡画在 DrawOver、贴顶可能裁剪（**后续 Round142 §150 已补窗口顶部自动翻转；横向/父容器局部裁切等其它边界仍保留**）；Rating 每星一个 Tab 站（同 rc-rate） |
 | Typography / Theme / Divider | Ellipsis 截断才出 Tooltip、两行省略示例真溢出、浅主色焦点回退、点线 2px、CodeBlock 行高、注释清理 | 示例代码在 Gallery 编辑器亮色注释对比度由 Gallery 主题单独修；其余视觉/语义以回执为准 |
 | Layout | SpaceCompactGrowFirst 明确首项 Grow；Anchor 墨条 300ms（feedback）；示例同步 | **Splitter**：MyGo `ui/split.go` 只有 1px colorBorder、hover 主色、读屏名硬编码 "Divider"，无宽度/颜色 API（BLOCKED-UPSTREAM，SKIP 守卫）；`SpaceCompactGrowFirst` 首项须为输入类 |
 | TextInput | NumberInput 常显/框内/键盘/紧凑；Search 形态+EnterButton+clear→OnSubmit；showCount；Password 二态；clear hover；TextArea 行高；status hover；输入圆角 | **DecimalInput −/+**：MyGo `ui/number.go` 原生按钮不读外层 disabled、英文 Decrease/Increase，ant 仅统一灰显（BLOCKED-UPSTREAM）；单行输入字号 Small 仍 14（共享 `ControlFont`，改会影响全库）；占位符 `colorTextPlaceholder .25` 对比偏低（antd token 一致性取舍） |
@@ -3563,3 +3563,25 @@
 ### 149.4 仍保留 / 边界
 
 - 本轮只新增隐藏默认 Confirm 图标的开关；不改默认 `ConfirmShowIcon(true)`、`ConfirmType` 四类 glyph/颜色、自定义 `icon` ReactNode/任意元素节点（本地未支持）、antd `Modal.info/success/error/warning` 独立构造函数、普通 Modal 图标/关闭按钮、其他 confirm 配置、宽度/按钮/焦点/回调/动效。`ConfirmShowIcon(false)` 只改变正文布局（预期左移34px），按钮/危险色仍保留。像素断言只覆盖 Light standard 900×600 的一行标题+正文+两按钮；Dark/Compact/HighContrast、无正文/无取消按钮/长文/ConfirmDanger+隐藏图标组合未逐像素测；golden 静态图仍显示图标，不覆盖隐藏态。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 150. Round 142：Slider/RangeSlider 值气泡贴窗口顶部时自动翻转到手柄下方（2026-12-27，goal round 142）
+
+### 150.1 对照与缺口
+
+- antd 6.7.2 `slider/index.js:72-80,171-182,195-204` 把值气泡交给 `slider/SliderTooltip.js`，后者 `:32-37` 直接渲染 antd `Tooltip`；`tooltip/index.js:39-43` 默认 `placement='top'` 且 **`autoAdjustOverflow = true`**，Tooltip/rc-trigger 在目标上方空间不足时会自动翻到另一侧。本地值气泡由 `ant/slider.go::sliderValueBubble` 在 DrawOver 中固定画在手柄上方 `attachTop-gap-bh`（无边界检测）；旧台账(§9 P2)已把它记为“贴顶可能裁剪”的接受边界。
+- **旧探针**（480×140 Light，Column 无 padding，单 Slider Width360/值30，RangeSlider Width400/值20..60）：窗口根部 rect 都是 `{Y:0,H:20}`。Tab 后单 Slider `音量` Focused=true，`btnUXDarkPixels` 上方区域0、下方区域0，仅手柄光环区有80个暗像素——反色气泡完全越过窗口顶部被裁掉，当前值不可见。RangeSlider Tab 聚焦子柄 `范围 minimum` bounds `{76,0,20,20}`，其上/下方深色气泡像素同样均为0。说明这是一个真实可见的键盘反馈缺口，而不是仅“可能”的猜测。
+
+### 150.2 实现
+
+- `ant/slider.go:104-114` 的 `sliderValueBubble` 增加 `attachBottom` 参数（与 `attachTop` 均为窗口坐标）：先按原公式画在手柄上方，若计算出的 `b.Y < 0` 就改为 `b.Y = attachBottom + gap`，即翻到手柄下方并保持相同8px gap。`ant/slider.go:266` 单选 Slider 传 `cy-size/2, cy+size/2`，`:641`（低柄）和 `:644`（高柄）的 RangeSlider 传 `cy-szAt(a)/2, cy+szAt(a)/2`，因此悬停/拖动/键盘聚焦的现有触发条件完全不变，只有窗口顶部空间不足时位置翻转。气泡尺寸/反色底/反色文字/8px间距/圆角/无箭头均不改，无新 API，无新增颜色/间距常量。
+
+### 150.3 验证
+
+- 新增 `ant/uiux_slider_bubble_flip_test.go:20::TestUIUXSliderValueBubbleFlipsAtWindowTop`（480×140 Light，Column 无 padding，窗口顶部，等过渡停稳），2子测 PASS：
+  - `:52 single-slider-at-window-top`：聚焦前 below=0；Tab 聚焦 `音量` 后 `btnUXDarkPixels` 在手柄下方区域得到877个暗像素（>阈值300），探针实测气泡暗部 bbox `x94..125 / y30..54`（旧态下方0=被裁掉）。翻到下方后气泡在手柄下方可见，未再顶到窗口。
+  - `:69 range-slider-at-window-top`：Tab 聚焦 RangeSlider 的低值子柄，以该 Focused 子柄中心为 x；下方深色像素881（>300），探针 bbox `x67..98 / y30..54`（旧态0）。单、双滑块均走相同的 `sliderValueBubble` 翻转路径。
+- 既有 `TestUIUXSliderValueBubbleHoverFocus`（padding10，在上方有空间时仍断言上方气泡出现）、`TestUIUXRangeSliderValueBubbleAndActiveKnob`、`TestUIUXSliderKeyboardFocusVisible`、`TestUIUXRangeSliderKeyboardFocusVisible`、`TestUIUXSliderHandleActiveHaloCSSEase` 全部 PASS。完整 `go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化：静态截图不显示悬停/聚焦气泡）。临时探针 `ant/r151_slider_bubble_probe_test.go` 已删，日志 `.audit/r151-*`。
+
+### 150.4 仍保留 / 边界
+
+- 本轮只处理值气泡在**窗口顶部**空间不足时的垂直翻转；不处理横向窗口左右溢出、同时顶/底都溢出的最优选择、父级 ScrollView/裁切容器的局部溢出，也不实现 antd 的整枚 Tooltip/箭头/自适应边距或自定义 tipFormatter。气泡尺寸/颜色/文字、显示触发条件（手柄 hover/按下/FocusVisible）、标注/滑轨/手柄/焦点环、键盘/鼠标语义/API 均不变。像素断言只覆盖 Light standard 的两个贴顶场景（单 Slider 值30、RangeSlider 低柄值20）；Dark/Compact/HighContrast、高柄贴顶翻转、拖动中由上方变下方、横向贴边等未逐像素测；旧台账的贴顶边界已更新为“窗口顶部已补，其它裁剪仍保留”。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

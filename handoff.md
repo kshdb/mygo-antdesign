@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 142（goal round 142，2026-12-27 04:xx）
+
+- **新可见缺口**：antd Slider value bubble由 `slider/index.js` 的 SliderTooltip.js:32-37 渲染 Tooltip，`tooltip/index.js:39-43` 默认 placement top + autoAdjustOverflow=true；本地 `sliderValueBubble` 原固定手柄上方，窗口顶部被裁。旧探针480×140 Light无padding：单Slider `{0,0,360,20}` Tab聚焦音量后 above=0 below=0 nearHandle80；RangeTab子柄`范围 minimum`{76,0,20,20} above/below均0，气泡不可见。
+- **实现** `ant/slider.go:104-114 sliderValueBubble` 签名增 attachBottom，`:110 if b.Y<0 {b.Y=attachBottom+gap}`；`:266`单柄传cy±size/2，`:641/:644` Range低/高柄传cy±szAt(a)/2。普通有空间上方保持；气泡样式/触发条件/API/滑轨手柄焦点均不变。
+- **验证** 新 `ant/uiux_slider_bubble_flip_test.go:20::TestUIUXSliderValueBubbleFlipsAtWindowTop` 2子测PASS：`:52`单Slider顶部Tab聚焦后below877暗像素，bbox94..125/30..54（旧0）；`:69`Range低柄聚焦 below881，bbox67..98/30..54（旧0）。既有SliderValueBubbleHoverFocus/RangeSliderBubble/键盘焦点/halo测试全PASS；full ant PASS、1556 golden PASS无变。临时探针`ant/r151_slider_bubble_probe_test.go`删，日志`.audit/r151-*`。docs20§150+旧P2贴顶边界更正。
+- **边界/同步** 仅窗口顶部垂直翻转；未做横向/底边/上下同时溢出/父容器局部裁切/Tooltip箭头等；像素Light standard两贴顶场景，Dark/Compact/HighContrast/高柄/拖动中切换未逐测。旧backlog不变，goal active。本轮start0 1(Round141待推)两次补推失败；下一轮先补推并推本轮。
+
 ### Round 141（goal round 141，2026-12-27 04:xx）
 
 - **新缺口/选项**：antd6.7.2 ConfirmDialog.js:53-70 无icon时按type选默认Filled图标，`icon:null/false`可隐藏（:55；:101-110 hasIcon/body-no-icon）；confirm-style:56-58 no-icon paragraph maxWidth100%。本地 Confirm 原无条件22px badge；新增 `ConfirmShowIcon(bool)` 默认true/false隐藏，icon+gap34px收回，标题/正文x300→266；按钮焦点/危险色/类型不变。普通Modal忽略。
