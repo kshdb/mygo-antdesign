@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 146（goal round 146，2026-12-27 05:xx）
+
+- **新缺口**：antd6.7.2 `card/style/index.js:81-123` Card actions li默认colorTextDescription，li>span bare text hover colorPrimary transition color200ms(缺省CSS ease)；a:not(btn)/direct icon同理。本地CardActionsEach cell原无文本色/hover/过渡。旧probe480×240 Light padding24 Card360：CardActionsEach(ui.Text编辑, ant.Icon(Setting,16))，hover前后/96/停稳同色、Animating=false。
+- **实现** `ant/display.go:641-650` CardActionsEach每cell加 `style.TextColor(internal.TextTertiary(t))`、`Hover(TextColor(style.Palette.Accent))`、`ui.Animate(&ui.Transition{Animation:cardHoverMotion,Colors:true})`（既有200ms EaseCSS）。Text/默认Icon继承，显式色Button/Icon原规则；cell逐项独立；旧CardActions(fn)不动；无API/布局改。
+- **验证** 新`ant/uiux_card_action_hover_motion_test.go:40::TestUIUXCardActionsEachHoverColorCSSEase` PASS，`:16 cardActionCoreRGB` 用笔画核心min RGB sum。静态文本灰140; hover+16 R132/+32对EaseCSS(.16)→settled accent(22,119,255)，96ms中蓝33,121,245 Animating true；leave首帧R29已走量对EaseCSS(.08)，settled回140；图标独立从灰145→首帧(137,144,152) B进度→settled(32,125,255)，文本保持灰；文本hover时图标不动。full ant PASS、all Card回归PASS、1556 golden PASS无变；临时probe r155删，日志`.audit/r155-*`。
+- **边界/同步** 仅CardActionsEach裸文本/默认继承Icon；旧CardActions闭包不整体变色；card-meta/CardGrid未迁；显式色子项不受影响；像素Light standard文本+Setting图标。旧backlog不变，goal active。本轮start0 2(R144/R145 pending)再次2次push失败；收尾push核实。
+
 ### Round 145（goal round 145，2026-12-27 05:xx）
 
 - **新缺口**：antd6.7.2 `tooltip/index.js:206-208` motion=zoom-big-fast；`style/motion/zoom.js:22-40` zoomBigIn/Out scale .8↔1、opacity0↔1；`:168-182` 100ms，入EaseOutCirc出EaseInOutCirc。本地气泡原条件满足即硬画。旧probe480×190 Light Padding Space10 Slider宽360值30：hover首样dark669(稳态701)、leave首帧0，无中间态。

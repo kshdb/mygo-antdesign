@@ -2227,6 +2227,8 @@
 - 只修 CardHoverable 的 200ms 阴影/边框过渡曲线（同一时长、目标与阴影不变）；未迁 `card/style/index.js:72` 的 CardGrid `all 200ms`，也未给 `card-actions`/`card-meta` 的 a/icon hover color 200ms 新加相应路径（本地 actions 内容为调用方任意闭包，沿用既有实现）。Card 尺寸/内边距/阴影形状/标题/extra/actions 布局未改。
 - MyGo ReduceMotion 仅让 moves 直达，Colors/Shadow 仍平滑（既有边界）。Upload list.js 文件图标/`picture.js:181` 图标 hover、Menu 几何、Notification 600ms/200ms 列表容器高度、MyGo ghost 退场内容子树、成功/Steps 渐变与逐控件“交互 / 精致感”等旧 backlog 不变；整体 goal 保持 active。
 
+> **后续（Round146 §154）：** `CardActionsEach` 已补裸文本/图标的默认描述灰、hover 主色与200ms CSS ease Colors；旧 `CardActions(fn)` 的整体闭包和 `card-meta` 仍保留。
+
 ## 90. Round 82：Radio 外环 hover 200ms 过渡改 CSS ease（2026-12-26，goal round 82）
 
 ### 90.1 对照与缺口
@@ -3670,3 +3672,29 @@
 
 - 本轮只补值气泡整体显隐；箭头没有独立动效，随整个气泡一起缩放淡入/淡出。本地缩放是随 reveal 重算矩形/圆角/箭头顶点并按缩放字号重排文字（不是浏览器对矢量层做连续 transform）；原点取气泡朝手柄的底/顶边中点，未复刻 antd 按箭头坐标/不同 placement 的完整 transform-origin 计算。像素断言仅 Light standard 单柄与 Range 低/高柄切换，Dark/Compact/HighContrast、长数、拖动中快速反向/窗口 resize 同时发生、多显示器缩放未另测；未新增公开选项或改触发条件。
 - Notification content 容器600ms+200ms delay、Menu当前固定inline模式下不适用的几何过渡、ghost退场内容子树、ReduceMotion引擎其它属性边界等旧backlog仍保留；整体 goal 保持 active。
+
+## 154. Round 146：CardActionsEach 裸文本/图标动作补 hover 主色与 200ms 颜色过渡（2026-12-27，goal round 146）
+
+### 154.1 对照与缺口
+
+- antd 6.7.2 `card/style/index.js:81-123`：Card actions 的 `li` 默认 `colorTextDescription`；`li > span` 声明 `color 200ms`（`motionDurationMid`，未写 timing-function → CSS 默认 ease），hover 改 `colorPrimary`；`a:not(.ant-btn)` 与直接 `> icon` 子项同样 color200ms、hover primary。本地 `ant/display.go` 的 `CardActionsEach` 原先给每格只设 Grow/居中，裸 `ui.Text` 与未显式着色的 `Icon` 没有 hover 主色；默认文本色也不是 antd 的描述灰。
+- **旧探针**（480×240 Light，Column padding24，Card Width360；`Card("操作", ui.Text("内容"), CardActionsEach(ui.Text("编辑"), ant.Icon(ant.Setting,16)))`）：悬停纯文本动作前/悬停后/96ms/停稳的扫描结果逐值相同，`Animating=false`，没有颜色变化或帧请求（`.audit/r155-card-action-hover-probe-before.log`）。
+
+### 154.2 实现
+
+- `ant/display.go:641-650`：给 `CardActionsEach` 的每个等宽 `cell` 增加 `style.TextColor(internal.TextTertiary(t))`（`colorTextDescription`）、`style.Hover(style.TextColor(style.Palette.Accent))`（`colorPrimary`）以及 `ui.Animate(&ui.Transition{Animation: cardHoverMotion, Colors:true})`。`cardHoverMotion` 是本文件既有的 200ms `internal.EaseCSS`，正合 antd 的 color200ms 缺省 ease；`ui.Text` 与默认 Icon（SVG 跟随父级文本色）都继承该格状态色，显式传色的 Button/Icon 保持自身规则。
+- 每格独立包裹，所以只会点亮指针所在的动作；未改几何/布局、字体、文本内容、点击/键盘语义、旧 `CardActions(fn)` 或公开 API。旧单个闭包无法枚举子项，仍是兼容边界。
+
+### 154.3 验证
+
+- 新增 `ant/uiux_card_action_hover_motion_test.go:40::TestUIUXCardActionsEachHoverColorCSSEase`，`:16 cardActionCoreRGB` 取区域 R+G+B 最小的笔画核心像素，避开 Light subpixel 抗锯齿边缘；全 PASS。
+  - 基础色：纯文本动作核心 RGB `(140,140,140)`，中性描述灰（旧实现悬停无变化）；图标动作初始核心 R=145，同样为描述灰。
+  - 悬停文本：+16ms 核心 R=132，probe停稳主色 `(22,119,255)`；换算进度对齐 `EaseCSS(.08)=.066`，+32ms 对齐 `EaseCSS(.16)`（±.06）；96ms 仍为中间蓝 `(33,121,245)` 且 `Animating=true`，停稳 `Animating=false`。图标在文本 hover 期间仍保持描述灰，证明每格独立。
+  - 移出文本：首帧 R=29（主色→灰的已走量 `(29−22)/(140−22)=.059`，对齐 `EaseCSS(.08)`），停稳回到基础灰 `(140,140,140)`、无帧请求。
+  - 悬停图标：首帧 `(137,144,152)`、B 通道进度对齐 `EaseCSS(.08)`，停稳 `(32,125,255)`、B≥230/R≤60，文本格仍为基础灰；参与验证的图标/文本互不串色。
+- 全 `ant`、全 `Card` 命名回归与1556 golden PASS（静态图仍显示显式着色的 Button 示例，无基线变化）。临时探针 `ant/r155_card_action_hover_probe_test.go` 已删，日志 `.audit/r155-*`；静态门禁见收尾记录。
+
+### 154.4 仍保留 / 边界
+
+- 本轮只覆盖能逐格包裹的 `CardActionsEach` 的裸文本/默认继承色图标动作；旧 `CardActions(fn)`（整个底栏一个闭包，不能逐项识 hover）不整体变色；显式提供自身颜色的 Button/Icon 仍走各自 hover 规则；`card-meta`、CardGrid 仍未迁移。像素断言仅 Light standard 480×240 的纯文本与内置 Setting 图标，Dark/Compact/HighContrast、disabled/自定义颜色/长文案/混合 Button 未逐像素测；无新导出。
+- 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline模式无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性）不变；整体 goal 保持 active。

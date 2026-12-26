@@ -638,7 +638,16 @@ func Card(title string, body func(), opts ...CardOption) ui.Element {
 					Dividers(style.Rule{Width: 1, Color: internal.BorderSecondary(t)})
 				foot.Children(func() {
 					for _, item := range cfg.actionItems {
-						cell := ui.Row().Style(style.Grow(1), style.Justify(style.Center), style.Align(style.Center))
+						cell := ui.Row().Style(
+							style.Grow(1), style.Justify(style.Center), style.Align(style.Center),
+							// antd card/style/index.js:81-123：actions 的 li 为 200ms color 过渡，默认
+							// colorTextDescription；纯文本/图标 hover 变 colorPrimary（200ms，缺省
+							// timing-function → CSS ease，与 cardHoverMotion 同曲线）。每格独立包裹
+							// 才能只点亮指针下的动作；旧的单个 CardActions 闭包不能逐项 hover。
+							style.TextColor(internal.TextTertiary(t)),
+							style.Hover(style.TextColor(style.Palette.Accent)),
+							ui.Animate(&ui.Transition{Animation: cardHoverMotion, Colors: true}),
+						)
 						cell.Children(item)
 					}
 				})

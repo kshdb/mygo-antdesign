@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 146：CardActionsEach 裸文本/图标动作补 hover 主色与200ms颜色过渡（2026-12-27，goal round 146）
+
+- **对照/缺口**：antd6.7.2 card/style/index.js:81-123 的 actions li 默认colorTextDescription；裸文本/icon hover colorPrimary，transition color200ms缺省ease。旧探针480×240 Light Card360中纯文本动作hover前后/96ms/停稳RGB相同、Animating=false。
+- **实现/验证**：`ant/display.go:641-650` 给CardActionsEach每格加 TextTertiary基础色、Hover Palette.Accent、`ui.Animate(cardHoverMotion Colors)`（既有200ms EaseCSS）；Text/Icon继承，显式色Button/Icon不受影响。新`ant/uiux_card_action_hover_motion_test.go:40::TestUIUXCardActionsEachHoverColorCSSEase` PASS：基础灰140→首帧132(+16ms)/32ms对CSS ease；settled主色(22,119,255)；96ms中蓝；移出首帧29对EaseCSS(.08)，settled回140；图标独立hover从灰145→中间(137,144,152) B曲线→(32,125,255)，文本保持灰；文本hover时图标不动。full ant、Card回归、1556 golden PASS无变；旧CardActions闭包仍边界；探针删，日志`.audit/r155-*`。
+- **边界**：仅CardActionsEach裸文本/默认色图标；旧CardActions(fn)不整体变色；card-meta/CardGrid未迁；像素Light standard纯文本+Setting图标。旧backlog不变，goal active。
+
 ### Round 145：Slider/RangeSlider 值气泡补 Tooltip zoom-big-fast 显隐动效（2026-12-27，goal round 145）
 
 - **对照/缺口**：antd6.7.2 Tooltip指定`zoom-big-fast`，zoomBigIn/Out scale .8↔1+opacity 0↔1，100ms、入场EaseOutCirc/退场EaseInOutCirc。旧探针480×190 Light顶留白40 Slider宽360值30：悬停首帧已有669暗像素（稳态701）、移出首帧立即0，无淡入淡出/缩放。
