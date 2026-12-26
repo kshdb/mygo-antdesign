@@ -3411,3 +3411,27 @@
 ### 143.4 仍保留 / 边界
 
 - 本轮只对齐本地 `ant.Confirm` 默认初始焦点/焦点环为 antd `autoFocusButton:'ok'`；未新增 autoFocusButton 选项（antd 可指定 'cancel'/null 的配置面仍是后续 API 扩展，不属本次默认对齐），未改 ConfirmDanger 以外各自定义 footer/无取消/仅确定、普通 Modal、Drawer、Image preview 或 Modal 入场退场/关闭/回调/API。像素断言只覆盖 Light standard、520×420 下默认 Confirm；Dark/Compact/HighContrast、ConfirmDanger、仅确定、长文/加载/多层对话框未另写像素测（默认 OK AutoFocus 同样作用于 Danger/无取消路径，但只功能回归）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 144. Round 136：Drawer 键盘打开先聚焦外层容器，Tab 后才显示关闭按钮焦点环（2026-12-27，goal round 136）
+
+### 144.1 对照与缺口
+
+- antd 6.7.2 Drawer 依赖 `@rc-component/drawer ~1.4.3`（audit 包 `package.json`）。`es/Drawer.js:12` 默认 `autoFocus = true`；`es/hooks/useFocusable.js:9-16` 的 effect 在 `open && autoFocus === true` 时执行 `getContainer()?.focus({preventScroll:true})`。`es/DrawerPopup.js:249-257` 的 `panelRef` 是 `tabIndex: -1` 的最外层 `.ant-drawer .ant-drawer-{placement}` div（`position: fixed; inset: 0; pointerEvents: none` 来自 antd `drawer/style/index.js:38-65`），**不是**关闭按钮，也不是 `role=dialog` 内容面板。所以 antd Drawer 的初始键盘焦点目标是覆盖视口的外层 tabindex=-1 容器；第一次 Tab 才进入内容中的可聚焦控件（默认关闭按钮）。
+- antd `drawer/style/index.js` 全文件只有 import `genFocusStyle`（:2）及 `.ant-drawer-close` 的 `...genFocusStyle(token)`（:182，规则在 :145-183）；没有给外层 `.ant-drawer` 定义 `:focus-visible` 环。`style/index.js:9-20` 的 `resetComponent` 也未设 outline。可确认的是 antd 库内样式只给关闭按钮画自定义焦点环；**真实浏览器 UA 是否会给 fixed inset0 的外层画默认 outline 未在本轮实测**，不能据此断言浏览器中完全没有默认轮廓。本地明确不画外层自动环，是以 antd 库内样式证据为准的键盘视觉选择。
+- **旧探针**（520×420 Light，Column padding24 gap12；Button“打开抽屉”Primary → `ant.Drawer(open,"抽屉标题",Paragraph("抽屉里的正文"))`，默认宽378）：Tab 聚焦触发后 Enter 打开并等入场停稳；`role=dialog` 内容面板 bounds `{142,0,378,420}` Focused=false；Focused 是 `role=button name="关闭"` bounds `{460,9.5,36,36}`，`#91caff` 环 bbox `x456..499 / y6..49` 立即亮起。随后 Tab 1–4 每次都仍聚焦关闭按钮。本地旧行为来自 `ui.DialogBase` 默认聚焦首个可聚焦控件，与 rc-drawer 先聚焦外层不同，且初始即把3px环画在关闭按钮上。
+
+### 144.2 实现
+
+- `ant/drawer.go:68-75`：在 `backdrop.Style(...)`（:61-67）之后追加 `backdrop.TabStop(false).FocusRing(false).AutoFocus()`（:75）。本地 backdrop 撑满视口，对应 rc-drawer 的最外层 fixed inset0 `.ant-drawer` 根：`TabStop(false)` 是 HTML tabindex=-1 语义，可接收 Focus/AutoFocus 但不进 Tab 顺序；`AutoFocus` 在该 Drawer 层首次显示布局前接走初始焦点（继承上次输入模态：键盘 Enter 打开显示可见性，鼠标点击打开 focus-visible=false），覆盖 DialogBase 原先对关闭按钮的默认聚焦；`FocusRing(false)` 让这层没有自动主题环，避免出现 antd 库内样式没有的外层环。
+- 关闭按钮本身（`drawer.go:115-141` 的 ButtonBase、36×36 项目触达目标、圆角4、图标16、hover/active 配色和 200ms Colors）没有任何修改：它仍不在打开瞬间获焦，第一次 Tab 获焦时由 ButtonBase 原有主题 Focus 3px、offset1 自动环显示在按钮四周。Drawer 的宽378/宽度下限、贴右贴顶、300ms 遮罩与面板滑入/退场、标题/滚动正文、Escape/焦点陷阱、关闭后触发按钮焦点归还、公开 API 均不改。
+
+### 144.3 验证
+
+- 新增 `ant/uiux_drawer_focus_test.go:22::TestUIUXDrawerInitialContainerFocus`（520×420 Light，默认 Drawer 宽378；沿用旧探针 view），2 子测：
+  - `:105 keyboard-open-container-focus-then-tab-close`：Tab 聚焦“打开抽屉”后 Enter、最多80帧等入场停稳；无障碍 Focused 节点为 `name=""`、bounds 恰 `{0,0,520,420}` 的外层，`role=dialog` 面板 `{142,0,378,420}` 与关闭按钮 `{460,9.5,36,36}` 均非焦点；扫描全图没有 `#91caff` 像素（初始无焦点环）。第一次 Tab 后关闭按钮 Focused=true、bounds 不变，全图 `#91caff` 环 bbox 为 `x456..499 / y6..49`（其3px主题环）；第二次 Tab 焦点仍留在关闭按钮（不再跑到页面后方）。随后 Escape 立即令 `open.Peek()==false`，等退场停稳后 `Focused("打开抽屉")==true`（焦点归还原触发按钮）。
+  - `:144 mouse-open-no-visible-ring-then-tab-shows-close-ring`：`tt.Click("打开抽屉")` 打开等停稳后，同样由外层 `{0,0,520,420}` 接收焦点，dialog/关闭按钮均非焦点，全图无 `#91caff` 环；再按 Tab 后关闭按钮获焦并出现同一 `x456..499 / y6..49` 环。说明初始无环不仅因指针焦点不可见（外层本身也不自动画环），而关闭按钮的键盘环仍在 Tab 后出现。
+- 完整 `go test ./ant -count=1` PASS（含 Round134 普通 Modal 面板焦点/Round135 Confirm 默认 OK 焦点、既有 Drawer 宽度下限/贴边/关闭按钮动效/300ms 滑入等）；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化：静态打开路径与旧鼠标焦点视觉不冲突）。临时探针 `ant/r144_drawer_focus_probe_test.go` 已删，日志 `.audit/r144-*`，rc-drawer 解包 `.audit/rc-drawer-1.4.3`。
+
+### 144.4 仍保留 / 边界
+
+- 本轮只改默认 Drawer 打开时的初始焦点目标与外层不显示自动环；不改关闭按钮尺寸（项目 36×36 vs antd24 的既有可点性取舍仍保留）、标题内边距/图标图形/悬停/按下颜色、遮罩和面板动画、无关闭按钮/自定义正文控件/可调宽度/多层的完整键盘行为、Esc 关闭规则与回调、公开 API。像素断言只覆盖 Light standard 520×420、默认 Drawer 的初始帧/第一次 Tab 后关闭按钮环/Escape 归还；Dark/Compact/HighContrast、`DrawerClosable(false)`、窄宽/宽抽屉、正文内首尾可聚焦控件等未另写像素测（不改变既有布局/样式代码，整包与 golden 回归通过）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 136（goal round 136，2026-12-27 03:xx）
+
+- **Drawer 初始焦点 gap**：antd6.7.2 Drawer依赖`@rc-component/drawer@1.4.3`；`es/Drawer.js:12 autoFocus=true`、`es/hooks/useFocusable.js:9-16` 对`getContainer()` focus；`es/DrawerPopup.js:249-257` 该目标是tabIndex=-1的最外层`.ant-drawer` fixed inset0根，不是关闭按钮。antd `drawer/style/index.js:145-183` 只给`.ant-drawer-close`用genFocusStyle（:182），无外层focus-visible环规则；UA默认outline未实测。旧520×420 Light探针：键盘Enter打开后dialog{142,0,378,420}Focused=false，关闭按钮{460,9.5,36,36}Focused=true、环bbox x456..499/y6..49；Tab1-4均留关闭。
+- **实现** `ant/drawer.go:68-75`：backdrop.Style后追加 `backdrop.TabStop(false).FocusRing(false).AutoFocus()`；全屏backdrop对应rc-drawer fixed外层，tabindex=-1初始站不进Tab、不自动画环。关闭ButtonBase原有3px offset1主题环、36×36项目目标、标题、滑入退场、Esc/回调/API不变。
+- **验证** 新 `ant/uiux_drawer_focus_test.go:22::TestUIUXDrawerInitialContainerFocus` 2子测：`:105 keyboard...` Enter打开停稳后Focused节点name空、bounds{0,0,520,420}，dialog及关闭按钮非焦点，全图无91caff；Tab1后关闭Focused、bounds{460,9.5,36,36}、环bbox456..499/6..49，Tab2仍在关闭；Escape→open.Peek=false、停稳后焦点归还“打开抽屉”。`:144 mouse...` 点击打开外层聚焦且全图无环，Tab后才关闭聚焦和同环bbox。full ant PASS、1556 golden PASS无变；探针`ant/r144_drawer_focus_probe_test.go`删，日志`.audit/r144-*`，docs20§144/CHANGELOG已记。
+- **边界/同步** 仅默认Drawer初始焦点/外层环；未改关闭按钮尺寸/标题/动效/遮罩/宽度/Esc/API；DrawerClosable(false)、正文内首控件、Dark/Compact/HighContrast/多层未另写像素测；antd样式无外层focus-visible不等于实测UA无轮廓。本轮start0 0；提交后push最终sync核实。旧backlog不变，goal active。
+
 ### Round 135（goal round 135，2026-12-27 03:xx）
 
 - **Confirm 默认焦点 gap**：antd6.7.2 `modal/ConfirmDialog.js:73-76` 未传 autoFocusButton→'ok'；`modal/components/ConfirmOkBtn.js:28 autoFocus:autoFocusButton==='ok'`。普通Modal panel焦点不同(Round134)。本地 footer先建取消、无AutoFocus，DialogBase默认首控件取消：旧探针520×420 Light Column24gap12 Button打开确认Primary→ant.Confirm(open,"确定删除？",ConfirmContent(...)) settle后dialog{52,100,416,134.47754} Focused=false，取消{306.47998,182.47754,64.76001,32} Focused=true，确定{379.24,...} false；91caff bboxx302..374/y178..217。默认Enter会取消而不是确认。

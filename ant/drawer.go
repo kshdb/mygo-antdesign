@@ -65,6 +65,14 @@ func Drawer(open *ui.Signal[bool], title string, body func(), opts ...DrawerOpti
 			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 300 * time.Millisecond, Ease: internal.EaseCSS}, Opacity: true}),
 			s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)),
 		)
+		// @rc-component/drawer@1.4.3 es/hooks/useFocusable.js:9-16 默认
+		// autoFocus=true 并聚焦最外层容器；DrawerPopup.js:249-257 的 panelRef
+		// 是 tabIndex=-1 的 `.ant-drawer` 根（fixed inset0），不是关闭按钮。
+		// antd drawer/style/index.js 没给该容器定义 focus-visible 环，只有
+		// :145-183 的关闭按钮由 genFocusStyle 画主题环。因此让本地 backdrop
+		// 作不进 Tab 的初始焦点站并关闭其自动环：键盘打开不应立即亮关闭按钮环，
+		// 下一次 Tab 才进入关闭按钮；鼠标打开仍遵循 focus-visible 不可见。
+		backdrop.TabStop(false).FocusRing(false).AutoFocus()
 
 		// 面板：宽 378（或 DrawerWidth）、圆角 0、容器色；贴右/上/下边（antd Drawer
 		// 的 wrapper 无外边距、无描边，靠 boxShadowDrawerRight 分层），从右侧滑入。

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 136：Drawer 键盘打开先聚焦外层容器，Tab 后才显示关闭按钮焦点环（2026-12-27，goal round 136）
+
+- **初始焦点修正**：antd `@rc-component/drawer@1.4.3 es/Drawer.js:12` 默认 `autoFocus=true`，`es/hooks/useFocusable.js:9-16` 聚焦 `getContainer()`；`es/DrawerPopup.js:249-257` 的目标是 tabIndex=-1 的最外层 `.ant-drawer` fixed inset0 根，不是关闭按钮；antd drawer 样式只对 `.ant-drawer-close` 用 `genFocusStyle`，没有外层 focus-visible 环规则（真实浏览器 UA 轮廓未测）。本地旧 DialogBase 默认聚焦首个可聚焦控件，520×420 Light 探针键盘打开即聚焦/亮环关闭按钮 `{460,9.5,36,36}`（环 bbox `x456..499/y6..49`），面板 `{142,0,378,420}` 非焦点。
+- **实现**：`ant/drawer.go:68-75` 在 backdrop.Style 后追加 `backdrop.TabStop(false).FocusRing(false).AutoFocus()`：本地全屏 backdrop 对应 rc-drawer 的 fixed 外层，作 tabindex=-1 的初始焦点站、不进 Tab 顺序、不显示自动环。关闭按钮原 ButtonBase 主题3px环和所有 Drawer 布局/动画/回调/API 不变。
+- **验证**：新 `ant/uiux_drawer_focus_test.go:22::TestUIUXDrawerInitialContainerFocus` 2子测 PASS：键盘Enter打开后外层 Focused（空名、bounds `{0,0,520,420}`）、dialog及关闭按钮非焦点、全图无 `#91caff`；第一次Tab关闭按钮获焦，环 bbox `456..499/6..49`，再Tab仍留关闭按钮；Escape 关闭并归还“打开抽屉”焦点。鼠标打开同样外层聚焦且无初始环，Tab后才显示关闭环。`go test ./ant`、`./samples` 1556 golden（无变化）及全静态/API门禁通过；临时探针已删，日志 `.audit/r144-*`。
+- **边界**：只改默认 Drawer 初始焦点/外层环；不改关闭按钮36×36项目目标/标题/悬停动效/遮罩滑入/可调宽度/Esc/API；`DrawerClosable(false)`、正文内首个可聚焦控件、Dark/Compact/HighContrast/多层未另写像素测；antd库内无外层focus-visible样式，但未测真实浏览器UA outline。旧backlog不变，goal active。
+
 ### Round 135：Confirm 键盘打开默认聚焦确定按钮（2026-12-27，goal round 135）
 
 - **默认焦点修正**：antd ConfirmDialog.js:73-76 缺省 autoFocusButton='ok'，ConfirmOkBtn.js:28 autoFocus OK；普通Modal是panel（Round134）。旧本地 Confirm footer先建取消，DialogBase默认聚焦取消：520×420 Light旧探针 dialog{52,100,416,134.478}非焦点，取消{306.48,182.478,64.76,32} Focused=true环bboxx302..374/y178..217，确定{379.24,...}false。现 `ant/feedback.go:535-544` 保存okBtn并仅 `if cfg.confirm { okBtn.AutoFocus() }`；普通Modal panel逻辑保持。
