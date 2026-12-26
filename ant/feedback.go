@@ -260,15 +260,16 @@ func Alert(title string, opts ...AlertOption) ui.Element {
 type ModalOption func(*modalConfig)
 
 type modalConfig struct {
-	okText     string
-	cancelText string
-	onOk       func()
-	onCancel   func()
-	showCancel bool    // 默认 true（取消按钮默认显示）
-	content    string  // Confirm 的正文（ConfirmContent）；Modal 不使用
-	width      float32 // 面板宽度（主题单位数，默认 130 = antd 520px）
-	dangerOk   bool    // 确认按钮用危险色（ConfirmDanger）
-	confirm    bool    // Confirm：antd Modal.confirm 布局（无 header/关闭按钮，icon + title + content）
+	okText          string
+	cancelText      string
+	onOk            func()
+	onCancel        func()
+	showCancel      bool                 // 默认 true（取消按钮默认显示）
+	content         string               // Confirm 的正文（ConfirmContent）；Modal 不使用
+	width           float32              // 面板宽度（主题单位数，默认 130 = antd 520px）
+	dangerOk        bool                 // 确认按钮用危险色（ConfirmDanger）
+	confirm         bool                 // Confirm：antd Modal.confirm 布局（无 header/关闭按钮，icon + title + content）
+	autoFocusButton ConfirmAutoFocusKind // Confirm 初始焦点按钮；零值同 Ok
 }
 
 // ModalOkText 确认按钮文字（默认「确定」）。
@@ -301,6 +302,33 @@ func ModalWidth(units float32) ModalOption { return func(c *modalConfig) { c.wid
 // ConfirmDanger 确认按钮用危险色（antd Modal.confirm 的
 // okButtonProps danger）：删除等破坏性操作的确认框请开它。
 func ConfirmDanger() ModalOption { return func(c *modalConfig) { c.dangerOk = true } }
+
+// ConfirmAutoFocusKind 选择确认框打开时的初始焦点（antd Modal.confirm 的
+// autoFocusButton：'ok' / 'cancel' / null）。
+type ConfirmAutoFocusKind string
+
+const (
+	ConfirmAutoFocusOk     ConfirmAutoFocusKind = "ok"
+	ConfirmAutoFocusCancel ConfirmAutoFocusKind = "cancel"
+	ConfirmAutoFocusNone   ConfirmAutoFocusKind = "none"
+)
+
+// ConfirmAutoFocusButton 设置确认框打开时的初始焦点（antd Modal.confirm 的
+// autoFocusButton）：ConfirmAutoFocusOk 聚焦确定按钮（默认；对应 'ok'），
+// ConfirmAutoFocusCancel 聚焦取消按钮（对应 'cancel'），ConfirmAutoFocusNone
+// 让两个按钮都不主动聚焦，焦点回到 role=dialog 面板（对应 null，rc-dialog 的
+// focusDialogContent 语义）。只对 ant.Confirm 生效；普通 ant.Modal 无论传入
+// 哪个值仍按自身规则聚焦整块面板（见 Modal）。零值/未知值按默认 Ok 处理。
+func ConfirmAutoFocusButton(kind ConfirmAutoFocusKind) ModalOption {
+	return func(c *modalConfig) {
+		switch kind {
+		case ConfirmAutoFocusCancel, ConfirmAutoFocusNone:
+			c.autoFocusButton = kind
+		default:
+			c.autoFocusButton = ConfirmAutoFocusOk
+		}
+	}
+}
 
 // Modal 模态对话框（antd Modal）。open 由调用方用 *ui.Signal[bool] 持有；点击
 // 遮罩、按 Esc 或关闭 / 取消按钮都会把 open 置 false 并经 ModalOnCancel 通知；
@@ -429,7 +457,7 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 				attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: 0, Color: internal.PanelShadow(t)}))
 			}
 			panel.Style(attrs...)
-			if !cfg.confirm {
+			if !cfg.confirm || cfg.autoFocusButton == ConfirmAutoFocusNone {
 				// antd rc-dialog@1.10.0 es/Dialog/index.js:58-60,87-90 打开时
 				// focusDialogContent()；其内容节点 es/Dialog/Content/Panel.js:111-127
 				// 是 role=dialog 的 `.ant-modal`，tabIndex=-1，键盘打开时命中
@@ -438,6 +466,8 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 				// autofocus（ConfirmDialog 才默认 autoFocusButton:'ok'）。本地
 				// DialogBase 默认聚焦首个可聚焦关闭按钮；让 panel 作 AutoFocus
 				// 的 tabindex=-1 初始焦点站，主题自动环跟随整面板圆角即可对齐。
+				// ConfirmAutoFocusNone 也走这里：antd autoFocusButton:null 时
+				// 两按钮 autoFocus 都 false，rc-dialog 仍聚焦 .ant-modal 面板。
 				panel.TabStop(false).AutoFocus()
 			}
 			panel.Children(func() {
@@ -512,10 +542,15 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 				foot := ui.Row().Style(style.Width(style.Fill), style.Padding(t.Space(3), t.Space(6), t.Space(5), t.Space(6)), style.Gap(t.Space(2)), style.Justify(style.End))
 				foot.Children(func() {
 					if cfg.showCancel {
-						Button(cfg.cancelText, OnClick(func() {
+						cancelBtn := Button(cfg.cancelText, OnClick(func() {
 							userClose.Set(true)
 							open.Set(false)
 						}))
+						if cfg.confirm && cfg.autoFocusButton == ConfirmAutoFocusCancel {
+							// antd ConfirmCancelBtn.js:26-42 仅 autoFocusButton
+							// === 'cancel' 时 autoFocus 取消按钮。
+							cancelBtn.AutoFocus()
+						}
 					}
 					okOpts := []ControlOption{Primary()}
 					if cfg.dangerOk {
@@ -541,7 +576,9 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 						// 确定，保留 antd 的默认 Enter 确认语义。标准 Modal 的
 						// 初始焦点是 panel（Round134 的 TabStop/AutoFocus），
 						// 只有 cfg.confirm 走这里。
-						okBtn.AutoFocus()
+						if cfg.autoFocusButton == "" || cfg.autoFocusButton == ConfirmAutoFocusOk {
+							okBtn.AutoFocus()
+						}
 					}
 				})
 			})

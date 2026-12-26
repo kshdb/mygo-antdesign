@@ -3412,6 +3412,8 @@
 
 - 本轮只对齐本地 `ant.Confirm` 默认初始焦点/焦点环为 antd `autoFocusButton:'ok'`；未新增 autoFocusButton 选项（antd 可指定 'cancel'/null 的配置面仍是后续 API 扩展，不属本次默认对齐），未改 ConfirmDanger 以外各自定义 footer/无取消/仅确定、普通 Modal、Drawer、Image preview 或 Modal 入场退场/关闭/回调/API。像素断言只覆盖 Light standard、520×420 下默认 Confirm；Dark/Compact/HighContrast、ConfirmDanger、仅确定、长文/加载/多层对话框未另写像素测（默认 OK AutoFocus 同样作用于 Danger/无取消路径，但只功能回归）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
 
+> **后续更正（Round138 §146）：** 本条“未新增 autoFocusButton 选项”的缺口已关闭：新增 `ConfirmAutoFocusButton(ConfirmAutoFocusKind)`，支持 `ConfirmAutoFocusOk`（默认）/`Cancel`/`None`（对应 antd `'ok' / 'cancel' / null`）；实现与回归见 §146。
+
 ## 144. Round 136：Drawer 键盘打开先聚焦外层容器，Tab 后才显示关闭按钮焦点环（2026-12-27，goal round 136）
 
 ### 144.1 对照与缺口
@@ -3458,3 +3460,30 @@
 
 - 本轮只新增 Image preview 焦点/环/归还的回归保护，没有改变生产行为；像素断言仅 Light standard 480×360、默认两图组图与关闭按钮/初始帧，Dark/Compact/HighContrast、单图、纯键盘左/右切图到边界的焦点交接等由既有边界测试覆盖但未在本文件重复。关闭按钮的默认无环归还在真实浏览器 UA 层未实测，本题按本地 FocusVisible 语义与 antd `genFocusOutline` 规则对照。
 - 同轮还审了 `@rc-component/drawer` 之后的 Notification 关闭按钮：antd `notification/style/notification.js:178-200` 给 22px 关闭按钮 `genFocusStyle`，半径/offset 与本地 ButtonBase 自动环一致，无需改；Image preview 无新增缺口。**Notification 列表 content 高度 `600ms + delay200ms` 容器过渡仍未做**：rc-notification `NotificationList/Content.js:16-32` 在共享 content 上设 height 并由 `NotificationList/index.js:160-167` 量测 totalHeight；本地 Notification 仍是每卡独立 `ui.Overlay` + absolute 定位，没有共享 list/content 节点，且 content 高度不直接决定可见卡位置（卡片 absolute + 300ms Position）。要补齐需跨层重构整个列表容器，本轮不冒险，仍保留在旧 backlog 中；Menu 几何、ghost 退场内容子树、ReduceMotion 等旧项也不变，整体 goal 保持 active。
+
+## 146. Round 138：Confirm `autoFocusButton` 三态配置（2026-12-27，goal round 138）
+
+### 146.1 对照与缺口
+
+- antd 6.7.2 `modal/ConfirmDialog.js:73-76`：`mergedAutoFocusButton = base || base === null ? base : 'ok'`，所以未传等价 `'ok'`；显式 `null` 保留而不是回退 `'ok'`。`modal/components/ConfirmOkBtn.js:28` 设 `autoFocus: autoFocusButton === 'ok'`，`ConfirmCancelBtn.js:26-42` 仅在 `'cancel'` 时给取消按钮 `autoFocus`，取消按钮不显示时返回 null。`_util/ActionButton.js:31-45` 用 effect+setTimeout 对按钮 `focus({preventScroll:true})`。因此 'cancel' 聚焦取消按钮；null 两按钮都不跑 autoFocus，随后 `@rc-component/dialog@1.10.0 es/Dialog/index.js:58-61,87-90` 的 `focusDialogContent()` 在初次可见且活动元素在 wrapper 外时，把焦点放到 `tabIndex:-1` 的`.ant-modal`/role=dialog 面板（`es/Dialog/Content/Panel.js:124`）。**所以 null 的本地等价不是“什么也不做”，而是取消/确定都不抢焦、回到整块 Confirm 面板。**
+- **旧实现（Round135 遗留）**：`ant/feedback.go` 的 Confirm footer 只有 `okBtn.AutoFocus()` 一条路；`ModalOption` 没有 antd `autoFocusButton` 的配置面，调用方无法让危险确认框默认聚焦“取消”（回车/空格先到取消），也无法选择 null 的面板初始焦点。Round137 补 Image preview 回归时仍保留这个 API 扩展缺口；本轮关闭。**不影响默认**：未传选项的 Confirm 仍默认聚焦确定（Round135 行为）。
+
+### 146.2 实现
+
+- `ant/feedback.go:262-273` 的 `modalConfig` 增 `autoFocusButton ConfirmAutoFocusKind`（零值同 Ok）。`:308-315` 新增导出枚举 `ConfirmAutoFocusKind`（`ConfirmAutoFocusOk = "ok"`、`ConfirmAutoFocusCancel = "cancel"`、`ConfirmAutoFocusNone = "none"`，None 对应 antd 的 null）；`:322-332` 新增 `ConfirmAutoFocusButton(kind ConfirmAutoFocusKind) ModalOption`，把 Cancel/None 写入 cfg，其余（零值、Ok、未知值）归一为 Ok。`:460` 的 panel 初始焦点条件扩大为 `!cfg.confirm || cfg.autoFocusButton == ConfirmAutoFocusNone`，让 Confirm+None 也走与普通 Modal 相同的 `panel.TabStop(false).AutoFocus()`（整面板 ring）。`:549-553` 仅在 Confirm 且 Cancel 时对 `cancelBtn.AutoFocus()`；`:579-581` 仅 Confirm 且未指定或 Ok 时对 `okBtn.AutoFocus()`。**普通 ant.Modal 忽略本选项**：非 confirm 始终走 panel 分支，footer 无按钮 AutoFocus；不改变其原有整面板初始焦点。
+- 布局、按钮顺序（取消在前）、颜色、危险色、Confirm 无 closeBtn/宽度104、入场退场、Esc/遮罩、回调与默认行为均不改。`samples/feedback/demo.go:671-674` 的破坏性“删除项目”Confirm 现在传 `ConfirmAutoFocusButton(ConfirmAutoFocusCancel)`，演示用安全默认焦点；只影响运行时打开后的初始焦点，静态截图无变化。`api/ant.txt` 已用固定版本 apidiff 重新生成，仅新增导出符号（459246→459423 bytes），旧 API 签名无改动；docsite 新导出覆盖检查通过。
+
+### 146.3 验证
+
+- 新增 `ant/uiux_confirm_autofocus_button_test.go:22::TestUIUXConfirmAutoFocusButton`（520×420 Light，Confirm 默认宽416，ModalOnOk/OnCancel 计数，数据同 Round135）。5 个父/子场景全部 PASS：
+  - `:96 cancel-focuses-cancel-and-enter-cancels`：`ConfirmAutoFocusCancel` 键盘打开停稳后唯一焦点是“取消”（Focused=true、bounds `{约306.48,182.478,约64.76,32}`），`#91caff` 环 bbox `x302..374 / y178..217`（在取消按钮上，不是确定）；直接 Enter 后 onCancel=1、onOk=0、open=false。
+  - `:114 none-focuses-panel-then-tab-buttons`：`ConfirmAutoFocusNone` 打开后唯一焦点是 `role=dialog` 面板，bounds `{52,100,416,134.47754}`，取消/确定均非焦点；整面板主题环 bbox `x48..471 / y96..237`。第一次 Tab 聚焦取消按钮，环 bbox 移到 `302..374/178..217`；第二次 Tab 聚焦确定按钮，环 bbox `375..447/178..217`。对应 rc-dialog 面板 tabIndex=-1 接收初始焦点、不占 Tab 顺序，Tab 再走 footer 按钮的语义。
+  - `:141 explicit-ok-keeps-enter-confirm`：显式 `ConfirmAutoFocusOk` 仍只聚焦确定，环 bbox `375..447/178..217`，Enter→onOk=1、onCancel=0、open=false。
+  - `:156 ordinary-modal-ignores-confirm-option`：普通 `ant.Modal` 即使传 `ConfirmAutoFocusButton(ConfirmAutoFocusCancel)`，打开后仍是 `role=dialog` 面板 `{16,100,488,138.001}` 唯一焦点，整面板环 bbox `12..507/96..241`（与 Round134 一致），没有被“取消”夺焦。
+  - `:184 mouse-open-keeps-focus-without-visible-ring`（cancel/none 两子例）：鼠标点击打开后 Cancel 仍聚焦取消按钮、None 仍聚焦面板，但全图无 `#91caff` 像素（指针触发不显示键盘焦点环）。
+- 完整 `go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化：示例改的是打开后的键盘焦点，静态截图看不出）。`go test ./tools/docsite -run '^TestSamplesCoverExportedAPI$' -count=1` PASS。临时探针 `ant/r147_confirm_autofocus_probe_test.go` 已删（另有 `ant/r146_drawer_closable_probe_test.go` 也已删），日志 `.audit/r147-*`。
+
+### 146.4 仍保留 / 边界
+
+- 本轮新增三态选项与 Confirm 分支，不改普通 Modal 的 API 语义，不增加 antd 其余 Modal.confirm 配置（okType/okButtonProps/cancelButtonProps、完整自定义 footer 等仍未移植）；`ConfirmAutoFocusCancel` 与无取消按钮（`ModalShowCancel(false)`）同传时取消按钮不存在，不注册其 AutoFocus，仅剩的确定会由 DialogBase 默认接收焦点（antd 同样以是否存在该按钮为准，但本地未另写像素断言）。零值/未知值按默认 Ok 处理，属宽容归一而非新增 API 枚举扩展。
+- 像素与环断言仅 Light standard、520×420、默认 Confirm 宽度/内容、两按钮；Dark/Compact/HighContrast、ConfirmDanger 与 none/cancel 的组合、长文/多层等未另写像素断言（Danger/宽度布局未改）。API 基线是固定版本 apidiff 生成，README/docsite API 页由随后全仓/门禁校验。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

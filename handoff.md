@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 138（goal round 138，2026-12-27 04:xx）
+
+- **新增缺口关闭**：antd6.7.2 ConfirmDialog.js:73-76 `base || base===null ? base : 'ok'` 保留显式 null；ConfirmOkBtn:28 仅 ok autoFocus，ConfirmCancelBtn:26-42 仅 cancel；ActionButton:31-45 setTimeout 按钮 focus；null 时按钮不抢焦，rc-dialog1.10 Dialog/index.js:58-61,87-90 focusDialogContent 聚焦 .ant-modal 面板（Panel.js:124 tabIndex -1）。Round135 当时仅默认 okBtn.AutoFocus、无 autoFocusButton 面，本轮关闭。
+- **实现/API** `ant/feedback.go:308-332` 新增 `ConfirmAutoFocusKind`（Ok/Cancel/None）+ `ConfirmAutoFocusButton(kind) ModalOption`；`:460` `!cfg.confirm || cfg.autoFocusButton==None` 走 `panel.TabStop(false).AutoFocus()`；`:549-553` confirm&&Cancel → cancelBtn.AutoFocus；`:579-581` 未传/Ok → okBtn.AutoFocus。普通Modal忽略该Option。`samples/feedback/demo.go:671-674` 删除项目Confirm演示改 Cancel；`api/ant.txt` 固定版本apidiff重生仅新增导出（459246→459423），docsite覆盖pass。
+- **验证** 新 `ant/uiux_confirm_autofocus_button_test.go:22::TestUIUXConfirmAutoFocusButton` 5组PASS：`:96` cancel焦点环bbox302..374/178..217、Enter→onCancel1/onOk0/open false；`:114` none面板{52,100,416,134.478}环bbox48..471/96..237，Tab1取消环302..374/178..217、Tab2确定环375..447/178..217；`:141` explicit-ok照旧Enter onOk；`:156` 普通Modal传Cancel仍只面板{16,100,488,138.001}环12..507/96..241；`:184` 鼠标cancel/none仍聚焦但全图无91caff。full ant PASS、1556 golden PASS无变；探针`ant/r147_confirm_autofocus_probe_test.go`及遗留`r146_drawer_closable_probe_test.go`已删，日志`.audit/r147-*`。docs20新增§146并在§143.4注明已关闭。
+- **边界/同步** 仅Confirm三态+示例+API基线；普通Modal不改，未移植其它Modal.confirm配置；像素仅Light standard 520×420，Dark/Compact/HighContrast与无取消按钮组合未另测。本轮start0 0；提交后push最终sync核实。旧backlog（Notification容器高度等）不变，goal active。
+
 ### Round 137（goal round 137，2026-12-27 03:xx）
 
 - **目标准确性**：本轮无生产修改，只补齐 Image preview 焦点回归。对照 rc-image1.10 `es/Preview/index.js:242-256` 的 triggerRef+useLockFocus、rc-util1.14.1 `es/Dom/focus.js:105-124` syncFocus 首可聚焦项（wrapper tabIndex-1不入列），Preview DOM :313-325 先渲染原生button CloseBtn，故 antd 初始焦点就是关闭按钮；image/style/index.js:191-210 singleBtn `:focus-visible genFocusOutline` 3px offset1。本地 DialogBase 默认首焦点与 ButtonBase 自动环一致，无缺口。

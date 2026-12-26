@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 138：Confirm `autoFocusButton` 三态配置（2026-12-27，goal round 138）
+
+- **新增 API/行为**：新增 `ConfirmAutoFocusKind`（`ConfirmAutoFocusOk` / `ConfirmAutoFocusCancel` / `ConfirmAutoFocusNone`）与 `ConfirmAutoFocusButton(kind) ModalOption`，对应 antd Modal.confirm 的 `autoFocusButton: 'ok' | 'cancel' | null`。未传/Ok 仍默认聚焦确定；Cancel 聚焦取消按钮；None（对应 null）两按钮都不主动 focus，按 antd rc-dialog 的 focusDialogContent 语义把初始焦点给整块 role=dialog 面板。只对 `ant.Confirm` 生效，普通 `ant.Modal` 即使传 Cancel 也仍聚焦自身面板。布局/危险色/回调/Esc/默认外观不变。
+- **依据**：antd6.7.2 `modal/ConfirmDialog.js:73-76` 缺省归一 'ok' 且保留 null；`ConfirmOkBtn.js:28`/`ConfirmCancelBtn.js:26-42` 只在对应值 autoFocus；`_util/ActionButton.js:31-45` 延后 focus；`rc-dialog1.10 es/Dialog/index.js:58-61,87-90` 若初始焦点仍在 wrapper 外则 focus `.ant-modal`（Panel.js:124 tabIndex -1）。
+- **实现/示例/API**：`ant/feedback.go:308-332` 新枚举/选项；`:460` None 回退 panel AutoFocus；`:549-553` Cancel 聚焦取消；`:579-581` 默认/Ok 聚焦确定。`samples/feedback/demo.go:671-674` 的危险“删除项目”Confirm 演示改用 Cancel。`api/ant.txt` 用固定 apidiff 重生成（新增导出 only）；docsite 导出覆盖通过。
+- **验证/边界**：新 `ant/uiux_confirm_autofocus_button_test.go:22` 5组（cancel+Enter取消、none面板环/Tab→取消→确定、explicit-ok、普通Modal忽略、鼠标打开cancel/none仍聚焦无可见环）PASS；完整 `go test ./ant`、1556 golden无变。像素仅Light standard 520×420；Dark/Compact/HighContrast/无取消按钮变体未另写像素测；未移植其它 Modal.confirm 配置。旧 backlog 不变，goal active。
+
 ### Round 137：Image preview 初始关闭焦点、键盘环与关闭归还缩略图焦点回归验证（2026-12-27，goal round 137）
 
 - **对照/结论（无生产改动）**：antd `@rc-image@1.10.0 es/Preview/index.js:242-256` 用 `useLockFocus` 锁在 `wrapperRef`；`@rc-component/util@1.14.1 es/Dom/focus.js:105-124` 的 `syncFocus` 将容器外焦点拉到 `getFocusNodeList` 首项。wrapper `tabIndex:-1` 不入列，Preview DOM（:313-325）先渲染原生 `<button>` CloseBtn，所以初始焦点是关闭按钮，与本地 DialogBase 默认首焦点一致。antd `image/style/index.js:191-210` 的 singleBtn `:focus-visible genFocusOutline`（offset1、3px）与本地 ButtonBase 主题环一致；`Preview/index.js:224-233` 退场后归还触发元素焦点，与本地一致。

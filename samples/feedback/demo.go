@@ -669,7 +669,8 @@ func ConfirmDemo() {
 			})
 		})
 		ant.Confirm(open, "删除项目", ant.ConfirmContent("此操作不可撤销，是否继续？"),
-			ant.ConfirmDanger(), ant.ModalOnOk(func() { result.Set("已删除") }))
+			ant.ConfirmDanger(), ant.ConfirmAutoFocusButton(ant.ConfirmAutoFocusCancel),
+			ant.ModalOnOk(func() { result.Set("已删除") }))
 		ui.Dynamic(func() {
 			if r := result.Get(); r != "" {
 				ant.Alert(r, ant.AlertType(ant.StatusSuccess))
