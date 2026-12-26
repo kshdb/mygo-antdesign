@@ -33,12 +33,12 @@ func uiuxNumberInputActionsInk(img *image.RGBA, r ui.Rect) int {
 // 200ms EaseCSS（缺省 timing-function），内部 action 仍走自己的200ms linear。
 // 旧实现始终显示宽22px的动作列，输入区只有51px，没有展开动画。
 //
-// 本地用固定22px槽位+槽内200ms Width/Opacity列：MyGo 单行 TextInput 不随
-// 父级过渡收缩，保持输入区51px可避免其文字/光标被动作列盖住（已用长值
-// “123456789”截图复核）；代价是隐藏时输入区不扩宽，见台账 §158/§159。
-// 槽位 Overflow Clip 防止内部列缩回时子按钮瞬时画到外框右侧。
-// Round151 给外层右锚定位移 Pose.X 补16ms调度延迟，使其与内层 Width 同步：
-// 展开时左缘从114向左、右缘恒113（antd右锚定同向），离开时左缘向右收回。
+// 本地原用固定22px槽位+槽内 Width/Opacity：避免 MyGo TextInput 不随父级
+// 过渡收缩的遮挡；代价是隐藏时输入区停在51px。Round152 用中间 Box 把
+// numWrap 的实测宽度传给 Fill TextInput（Width(func numWrap.Size)），
+// actions 直接参与 Row 的 Width 0↔22 过渡，numWrap Grow 自动收缩/恢复：
+// 隐藏72px↔展开51px，每帧 right=113右锚定、输入右缘始终在动作左缘左侧，
+// 前缀/后缀/AllowClear 的动态可用宽仍由外层 Grow 自适应。见 §158-§160。
 func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 	v := ui.NewSignal(12.0)
 	tt := ui.NewTester(func() {
@@ -64,8 +64,8 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 		}
 		return incName[0], decName[0]
 	}
-	if input.W != 51 {
-		t.Fatalf("初始输入区宽=%.1f，want 51（展开态仍必须保留的文字宽度）", input.W)
+	if input.W != 72 {
+		t.Fatalf("初始输入区宽=%.1f，want 72（动作列隐藏时 antd 用满可用宽）", input.W)
 	}
 	inc, dec := actions()
 	if inc.Bounds.W != 0 || dec.Bounds.W != 0 {
@@ -75,7 +75,7 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 	slot := ui.Rect{X: 94, Y: 27, W: 16, H: 26}
 	outside := ui.Rect{X: 115, Y: 24, W: 30, H: 32}
 	if ink := uiuxNumberInputActionsInk(tt.Image(), slot); ink != 765 {
-		t.Fatalf("初始动作槽 minRGBSum=%d，want 765（完全透明不可见）", ink)
+		t.Fatalf("初始动作位置 minRGBSum=%d，want 765（value12 的左侧文字不在此处，动作列完全不可见）", ink)
 	}
 	if tt.Animating() || tt.FrameRequested() {
 		t.Fatal("初始静态不应请求动画帧")
@@ -101,6 +101,13 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 	if !ux3Near(inc.Bounds.X+mid1W, 113) || inc.Bounds.X <= 92 {
 		t.Fatalf("悬停首中间帧应右锚定、左缘向左展开：inc=%+v right=%.3f want right113>left92", inc.Bounds, inc.Bounds.X+mid1W)
 	}
+	inMid1, _ := tt.Find("数量")
+	if inMid1.W <= 51 || inMid1.W >= 72 {
+		t.Fatalf("悬停首中间帧输入区应在72→51过渡中，实际宽=%.6f", inMid1.W)
+	}
+	if inMid1.X+inMid1.W > inc.Bounds.X {
+		t.Fatalf("悬停首中间帧输入区与动作列重叠：input right=%.3f action left=%.3f", inMid1.X+inMid1.W, inc.Bounds.X)
+	}
 	mid1Ink := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds)
 	if mid1Ink >= 765-2 || mid1Ink <= 528 {
 		// 初帧图标已从全隐向 hover 主色（最深和528）变化；比终态更浅
@@ -117,12 +124,16 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 	if !ux3Near(inc.Bounds.X+mid2W, 113) || inc.Bounds.X >= mid1X {
 		t.Fatalf("悬停第二中间帧右缘应仍113且左缘继续向左：inc=%+v right=%.3f", inc.Bounds, inc.Bounds.X+mid2W)
 	}
+	inMid2, _ := tt.Find("数量")
+	if inMid2.W <= 51 || inMid2.W >= inMid1.W {
+		t.Fatalf("悬停第二中间帧输入区应继续变窄且未停稳：in1=%.6f in2=%.6f", inMid1.W, inMid2.W)
+	}
+	if inMid2.X+inMid2.W > inc.Bounds.X {
+		t.Fatalf("悬停第二中间帧输入区与动作列重叠：input right=%.3f action left=%.3f", inMid2.X+inMid2.W, inc.Bounds.X)
+	}
 	mid2Ink := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds)
 	if mid2Ink <= 528 || mid2Ink >= 765-2 {
 		t.Fatalf("悬停第二中间帧动作列 minRGBSum=%d，应比首帧更深但未到全显528", mid2Ink)
-	}
-	if got, _ := tt.Find("数量"); got.W != 51 {
-		t.Fatalf("悬停展开中输入区宽=%.3f，应始终固定51不被动作列挤压", got.W)
 	}
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
@@ -134,7 +145,7 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 		t.Fatal("悬停停稳后不应继续请求帧")
 	}
 	if got, _ := tt.Find("数量"); got.W != 51 {
-		t.Fatalf("悬停停稳输入区宽=%.3f，want 51，不能与动作列重叠", got.W)
+		t.Fatalf("悬停停稳输入区宽=%.3f，want 51（展开后让位给22px动作列）", got.W)
 	}
 	finalInk := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds)
 	if finalInk <= 0 {
@@ -166,6 +177,13 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 	if outsideInk := uiuxNumberInputActionsInk(tt.Image(), outside); outsideInk != 765 {
 		t.Fatalf("离开首中间帧槽外右侧出现墨色 minRGBSum=%d", outsideInk)
 	}
+	inLeave1, _ := tt.Find("数量")
+	if inLeave1.W <= 51 || inLeave1.W >= 72 {
+		t.Fatalf("离开首中间帧输入区应在51→72恢复中，实际宽=%.6f", inLeave1.W)
+	}
+	if inLeave1.X+inLeave1.W > inc.Bounds.X {
+		t.Fatalf("离开首中间帧动作列与输入区重叠：input right=%.3f action left=%.3f", inLeave1.X+inLeave1.W, inc.Bounds.X)
+	}
 	tt.Advance(16 * time.Millisecond)
 	tt.Frame()
 	inc, _ = actions()
@@ -175,6 +193,13 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 	}
 	if !ux3Near(inc.Bounds.X+leave2W, 113) || inc.Bounds.X <= 92 {
 		t.Fatalf("离开第二帧仍应右锚定、左缘向右收回：inc=%+v right=%.3f", inc.Bounds, inc.Bounds.X+leave2W)
+	}
+	inLeave2, _ := tt.Find("数量")
+	if inLeave2.W <= inLeave1.W || inLeave2.W >= 72 {
+		t.Fatalf("离开第二帧输入区应继续变宽且未停稳：in1=%.6f in2=%.6f", inLeave1.W, inLeave2.W)
+	}
+	if inLeave2.X+inLeave2.W > inc.Bounds.X {
+		t.Fatalf("离开第二中间帧动作列与输入区重叠：input right=%.3f action left=%.3f", inLeave2.X+inLeave2.W, inc.Bounds.X)
 	}
 	if outsideInk := uiuxNumberInputActionsInk(tt.Image(), outside); outsideInk != 765 {
 		t.Fatalf("离开第二中间帧槽外右侧出现墨色 minRGBSum=%d", outsideInk)
@@ -186,7 +211,10 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 		t.Fatalf("离开停稳动作列应为0宽且停帧：inc=%+v dec=%+v animating=%v requested=%v", inc.Bounds, dec.Bounds, tt.Animating(), tt.FrameRequested())
 	}
 	if ink := uiuxNumberInputActionsInk(tt.Image(), slot); ink != 765 {
-		t.Fatalf("离开停稳动作槽 minRGBSum=%d，want 765", ink)
+		t.Fatalf("离开停稳动作位置 minRGBSum=%d，want 765", ink)
+	}
+	if got, _ := tt.Find("数量"); got.W != 72 {
+		t.Fatalf("离开停稳输入区宽=%.3f，want 72（动作列重新隐藏并归还宽度）", got.W)
 	}
 
 	// ===== 键盘聚焦也会展开，展开后步进按钮仍可点击 =====
@@ -201,6 +229,9 @@ func TestUIUXNumberInputActionRevealMotion(t *testing.T) {
 	inc, _ = actions()
 	if inc.Bounds.W != 21 || inc.Bounds.X != 92 {
 		t.Fatalf("聚焦停稳动作列=%+v，want x=92 width=21", inc.Bounds)
+	}
+	if got, _ := tt.Find("数量"); got.W != 51 {
+		t.Fatalf("聚焦停稳输入区宽=%.3f，want 51，不能与动作列重叠", got.W)
 	}
 	if ink := uiuxNumberInputActionsInk(tt.Image(), inc.Bounds); ink >= 765-2 {
 		t.Fatalf("聚焦停稳动作列仍不可见，minRGBSum=%d", ink)

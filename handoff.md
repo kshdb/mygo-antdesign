@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 152（goal round 152，2026-12-27 07:xx）
+
+- **关闭输入区扩宽边界**：Round150/151固定51px避免TextInput不随flex收缩；本轮独立探针发现直接 TextInput Width(func) 被基础宽度忽略，但中间 Box Width=numWrap.Size.Fill可逐帧传导。`ant/input.go:944` numWrap Grow1内加 fit Box（Width=numWrap.Size().Get().Width, Height contentH, Overflow Clip）包住ti Fill；numWrap保持Grow自动适应affix/AllowClear。
+- **同时简化右锚定**：删除Round151 numberInputActionsAnchorMotion/固定22px槽/anchor Pose+Delay16；`:1073` handlers直接作Row子项 Width0→22/Opacity0→1（actionsHover When+GroupFocusWithin，200ms EaseCSS），Grow自动72→51收缩、left移right113固定，离开恢复；按钮200ms linear Colors/Height、Tab/点击/aria不变，禁用只读无handlers。
+- **证据/基线**：正式reveal测试42 PASS：初始input72/inc x113w0；悬停input 67.666405→57.666649→52.883930→51.174191→51，inc w8.111473→16.417175→19.933670→20.981628→21，inc x104.889→96.583→93.066→92.018→92，right113、gap1.222..5无重叠，ink636→564→537→531；离开input55.333595→65.333351→70.116074→71.825813→72, inc回0且右外侧白；focus51/inc21，点击12→13。四档几何测试加隐藏更宽→悬停收缩/不重叠/右锚定；临时cases probe：small76→55,middle72→51,large72→51,compact53.5→38;prefix97.79→76.79,suffix92→71,both79.79→58.79,clear52→31全部gap正、right固定；探针删日志`.audit/r161-*`。完整ant PASS；golden仅input-45×light/dark×std/compact4张变宽，删重生成后screenshot PASS仍1556，其余12不变。无API变更。
+- **边界**：§158.4/§159.4边界标注已更新；§159固定槽Pose实现被替代（方向结论保留）。仍无handleVisible选项、逐帧Light standard、长值横向滚动MyGo上游、旧backlog不变，goal active；收尾gates/push核实。
+
 ### Round 151（goal round 151，2026-12-27 07:xx）
 
 - **关闭方向边界**：Round150固定槽内列左对齐（右缘随宽移动）；antd actions 右锚定（右缘固定、左缘向左）。直接同层加互补 Pose.X（base +22→active0）会因 Pose 领先Width一帧产生右缘回弹（112.539→109.976→111.589→...→113），未采用。

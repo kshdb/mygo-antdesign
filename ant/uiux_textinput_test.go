@@ -195,6 +195,7 @@ func TestUIUXNumberInputSteppersRevealInsideFrame(t *testing.T) {
 					t.Errorf("默认静止态 %q 应隐藏（自动 handleVisible 初始宽0），实际 bounds=%+v", b.Name, b.Bounds)
 				}
 			}
+			inputBefore := in.Bounds.W
 			// 悬停输入区：动作列200ms展开到22px槽，再检查四档几何与边框。
 			tt.MoveTo(ux3Center(in.Bounds))
 			tt.Advance(240 * time.Millisecond)
@@ -205,6 +206,9 @@ func TestUIUXNumberInputSteppersRevealInsideFrame(t *testing.T) {
 			in = uxTextAccessNamed(t, tt, "数量")
 			inc = ux3AllNamed(tt, loc.NumberIncrease)
 			dec = ux3AllNamed(tt, loc.NumberDecrease)
+			if in.Bounds.W <= 0 || in.Bounds.W >= inputBefore {
+				t.Errorf("%s 悬停后输入区应从隐藏态宽%.3f收缩让位，实际%.3f", tc.name, inputBefore, in.Bounds.W)
+			}
 			if !ux3Inside(in.Bounds, x0, y0, tc.w, tc.h, 1) {
 				t.Fatalf("输入区不在 %s 外框内（MinWidth(80)/MinHeight(28) 撑破外框回归）：input=%+v frame=(20,20,%.1f,%.1f)",
 					tc.name, in.Bounds, tc.w, tc.h)
@@ -213,6 +217,9 @@ func TestUIUXNumberInputSteppersRevealInsideFrame(t *testing.T) {
 				if !ux3Inside(b.Bounds, x0, y0, tc.w, tc.h, 1) {
 					t.Errorf("步进按钮 %q 不在 %s 外框内（箭头游离）：button=%+v frame=(20,20,%.1f,%.1f)",
 						b.Name, tc.name, b.Bounds, tc.w, tc.h)
+				}
+				if b.Bounds.X < in.Bounds.X+in.Bounds.W {
+					t.Errorf("%s 动作列 %q 与输入区重叠：input.right=%.3f button=%+v", tc.name, b.Name, in.Bounds.X+in.Bounds.W, b.Bounds)
 				}
 			}
 			if inc[0].Bounds.Y >= dec[0].Bounds.Y {
@@ -314,8 +321,9 @@ func TestUIUXNumberInputHiddenSteppersWhenDisabledOrReadonly(t *testing.T) {
 }
 
 // TestUIUXNumberInputSteppersRevealAndClickSteps：自动 handleVisible 下
-// 输入区尺寸位置始终稳定（不因 actions 展开而跳），只有动作列按200ms过渡
-// 从宽0显形；聚焦保持同一展开布局，显示后点箭头按 NumberStep 增减并触发 OnChange。
+// 隐藏态输入区用满72px，悬停动作列200ms展开时输入区同步平滑收缩到51px，
+// 左/上位置和高度稳定且与动作列不重叠（右缘锚定）。聚焦保持展开布局；
+// 显示后点箭头按 NumberStep 增减并触发 OnChange。
 func TestUIUXNumberInputSteppersRevealAndClickSteps(t *testing.T) {
 	loc := ant.DefaultLocale()
 	v := ui.NewSignal(3.0)
@@ -340,19 +348,22 @@ func TestUIUXNumberInputSteppersRevealAndClickSteps(t *testing.T) {
 		return in.Bounds, inc[0].Bounds, dec[0].Bounds
 	}
 	in0, inc0, dec0 := snapshot()
-	if in0.W != 51 || inc0.W != 0 || dec0.W != 0 {
-		t.Fatalf("初始应为输入区宽51、动作列隐藏宽0：in=%+v inc=%+v dec=%+v", in0, inc0, dec0)
+	if in0.W != 72 || inc0.W != 0 || dec0.W != 0 {
+		t.Fatalf("初始应为输入区宽72、动作列隐藏宽0：in=%+v inc=%+v dec=%+v", in0, inc0, dec0)
 	}
-	// hover 输入区：输入区不跳位；动作列在固定22px槽内展开到21px。
+	// hover 输入区：输入区左/上/高不跳、右缘让位收缩到51；动作列展开到21。
 	tt.MoveTo(ux3Center(in0))
 	tt.Advance(240 * time.Millisecond)
 	tt.Frame()
 	inH, incH, decH := snapshot()
-	if inH != in0 {
-		t.Errorf("hover 造成输入区跳位：before=%+v after=%+v", in0, inH)
+	if inH.X != in0.X || inH.Y != in0.Y || inH.H != in0.H || inH.W != 51 {
+		t.Errorf("hover 输入区应在原位平滑收缩72→51：before=%+v after=%+v", in0, inH)
 	}
 	if incH.W != 21 || decH.W != 21 {
 		t.Errorf("hover 动作列应展开为21px宽，实际 inc=%+v dec=%+v", incH, decH)
+	}
+	if !ux3Near(incH.X+incH.W, inc0.X) || !ux3Near(decH.X+decH.W, inc0.X) {
+		t.Errorf("hover 动作列应右锚定在隐藏时的右缘%.2f，实际 inc=%+v dec=%+v", inc0.X, incH, decH)
 	}
 	if incH.X < inH.X+inH.W || decH.X < inH.X+inH.W {
 		t.Errorf("展开动作列与输入区重叠：input right=%.2f inc=%+v dec=%+v", inH.X+inH.W, incH, decH)

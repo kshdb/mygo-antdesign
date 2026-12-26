@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 152：NumberInput 输入区随动作列收展 72↔51，Grow 测量传导替代固定槽 Pose（2026-12-27，goal round 152）
+
+- **对照/缺口**：antd handleVisible auto 隐藏动作时输入区用满可用宽，展开时让位收缩；Round150/151 因 TextInput 不随父级 flex 收缩而固定51px。探针：TextInput 直接 Width(func) 被忽略；中间 Box.Width=numWrap.Size().Width、TextInput Fill 可把 flex 变化逐帧传入。
+- **实现**：`ant/input.go:944` numWrap Grow1 内新增 fit Box（Width=numWrap 实测宽、Overflow Clip）包裹 TextInput；`:1073` 移除 Round151 固定槽/anchor/Pose/Delay16，handlers 直接参与 Row：Width0→22、Opacity0→1（200ms EaseCSS），Grow 自动从72→51收缩并天然右锚定（right113），离开恢复；前缀/后缀/AllowClear 动态可用宽仍由外层 Grow 处理。按钮原200ms linear高度颜色/Tab/点击/aria不变。
+- **验证**：正式 reveal测试更新：初始 input72；悬停逐帧 input67.666→57.666→52.884→51.174→51、inc宽8.111→16.417→19.934→20.982→21、x104.889→96.583→93.066→92.018→92，right恒113，间隙1.222以上无重叠，墨色636→564→537→531；离开 input55.334→65.333→70.116→71.826→72、inc回到0、右侧全白；聚焦展开、点击12→13。四档几何增补隐藏宽→悬停收缩/不重叠；临时探针验小/中/大/紧凑与prefix/suffix/both/AllowClear均通过。完整ant+1556 golden PASS；仅input-45四张静态输入区变宽重生成，其它12张不变。无API变更；临时探针删，日志`.audit/r161-*`。
+- **边界**：关闭隐藏时不扩宽边界；无handleVisible配置面，逐帧Light standard，变体/四档探针已删仅日志；TextInput长值横向滚动仍上游边界。旧backlog不变，goal active。
+
 ### Round 151：NumberInput 动作列右锚定展开，延迟16ms Pose 与 Width 对齐（2026-12-27，goal round 151）
 
 - **对照/缺口**：antd `.actions` absolute right 锚定，width 0↔22展开/收回时右缘固定、左缘移动；Round150 §158 的固定槽列左对齐，右缘随宽度移动。直接同层加互补 Pose.X 会领先 Width 一帧，探针实测右缘112.539→109.976→111.589→112.470→…→113回弹，未采用。
