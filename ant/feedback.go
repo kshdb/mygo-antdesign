@@ -429,6 +429,17 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 				attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: 0, Color: internal.PanelShadow(t)}))
 			}
 			panel.Style(attrs...)
+			if !cfg.confirm {
+				// antd rc-dialog@1.10.0 es/Dialog/index.js:58-60,87-90 打开时
+				// focusDialogContent()；其内容节点 es/Dialog/Content/Panel.js:111-127
+				// 是 role=dialog 的 `.ant-modal`，tabIndex=-1，键盘打开时命中
+				// `.ant-modal:focus-visible`（modal/style/index.js:107-110）的整面板
+				// 3px genFocusOutline（圆角8、offset1）。普通 Modal 没有默认按钮
+				// autofocus（ConfirmDialog 才默认 autoFocusButton:'ok'）。本地
+				// DialogBase 默认聚焦首个可聚焦关闭按钮；让 panel 作 AutoFocus
+				// 的 tabindex=-1 初始焦点站，主题自动环跟随整面板圆角即可对齐。
+				panel.TabStop(false).AutoFocus()
+			}
 			panel.Children(func() {
 				if cfg.confirm {
 					// antd Modal.confirm：header 隐藏、无关闭按钮；容器内边距 20px 24px；

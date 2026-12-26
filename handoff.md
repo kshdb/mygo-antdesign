@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 134（goal round 134，2026-12-27 03:xx）
+
+- **普通Modal面板焦点缺**：antd rc-dialog1.10 `es/Dialog/index.js:58-60,87-90` visible focusDialogContent；`Dialog/Content/Panel.js:111-127` role=dialog class=ant-modal tabIndex=-1；键盘打开命中modal/style/index.js:107-110 `.ant-modal:focus-visible` borderRadiusLG8+genFocusOutline3px#91caff offset1整面板。antd Confirm默认autoFocusButton ok（ConfirmDialog.js73-76、ConfirmOkBtn.js28），所以普通Modal distinct。旧探针520×420 Light Column24gap12 Button打开Modal：Tab trigger Enter settle后dialog bounds{16,100,488,138.001} focused=false，focused rolebutton关闭{460,112,32,32}，91caff bboxx456..495/y108..147，panel top x36 y96-98为背板灰8b/8a。
+- **实现** `ant/feedback.go:431-441` panel.Style(attrs...)后 `if !cfg.confirm { panel.TabStop(false).AutoFocus() }`。TabStop(false)=tabindex-1 initial focus not Tab stop; AutoFocus承接上次输入模态（键盘Enter显环、鼠标不显）；panel原本Radius t.Radius+t.Space.5=8，theme默认Focus3px offset1自动环围整面板，无需DrawOver。Confirm分支不动。
+- **验证** 新 `ant/uiux_modal_focus_ring_test.go:23::TestUIUXModalPanelFocusRing` 2子测：`:91 keyboard...` Tab/Enter, dialog.Focused true且无focused按钮，bounds{16,100,488,约138.001}，四边3px#91caff，bboxx12..507/y96..241，Tab依次关闭→取消→确定，移走后旧panel环消失；`:146 mouse...` click打开dialog.Focused true但focus-visible=false，面板四边6点无bluish。full ant PASS、1556 golden PASS无变（鼠标Modal无环）。探针`ant/r142_modal_focus_probe_test.go`删，日志`.audit/r142-*`，rc-dialog解包`.audit/rc-dialog-1.10.0`，docs20§142、CHANGELOG已记。
+- **边界/同步** 仅普通非confirm Modal初始焦点/整面板环；Confirm/Drawer/ImagePreview不改，Modal尺寸/关闭环/入场退场/Esc/API不改。像素仅Light standard窗口520×420；Dark/Compact/HighContrast/Confirm/多态未另测。本轮start0 0；提交后push最终sync核实。旧backlog不变，goal active。
+
 ### Round 133（goal round 133，2026-12-27 03:xx）
 
 - **Image preview 缩放 backlog 落实**：rc-image1.10 `es/Preview/index.js:56-58,155-159` scaleStep.5/min1/max50；`useImageTransform.js:55-73` zoomIn×1.5/zoomOut÷1.5再夹[1,50]；`Footer.js:105-116` zoomOut disabled scale<=1, zoomIn disabled scale===50（原生disabled），actions-action-disabled只icon25%白；`image/style/index.js:244-250` img `transition:transform 300ms motionEaseOut`。旧本地 zoom线性±.25/.25..4、tool禁未实现、s.Scale/Rotate瞬跳。

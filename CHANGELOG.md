@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 134：普通 Modal 键盘打开聚焦面板并显示整面板焦点环（2026-12-27，goal round 134）
+
+- **焦点目标/几何修正**：antd rc-dialog1.10 `es/Dialog/index.js:58-60,87-90` visible时focusDialogContent；`Dialog/Content/Panel.js:111-127` 内容节点 role=dialog/class ant-modal/tabIndex-1，键盘打开命中 `modal/style/index.js:107-110` 的 `.ant-modal:focus-visible` 3px #91caff offset1 圆角8整面板环。旧本地 DialogBase 自动聚焦32×32“关闭”按钮，面板非Focused、无整面板环；旧探针520×420 Light dialog bounds `{16,100,488,138.001}`，focused=关闭 `{460,112,32,32}`，环bbox `x456..495/y108..147`。现 `ant/feedback.go:431-441` 在普通 `!cfg.confirm` panel加 `TabStop(false).AutoFocus()`（tabindex=-1初始焦点站，不进Tab；主题默认环围整面板圆角8）。antd Confirm默认 autoFocusButton ok（ConfirmDialog.js:73-76），本地confirm分支不动。
+- **验证**：新 `ant/uiux_modal_focus_ring_test.go:23::TestUIUXModalPanelFocusRing` 2子测 PASS：键盘Enter打开后dialog.Focused=true 且无按钮同时聚焦；面板环四边3px#91caff，bbox `x12..507/y96..241`；Tab依次→关闭→取消→确定，旧面板环消失；鼠标点击打开 panel仍Focused但focus-visible=false，四边6点不出现bluish。完整ant PASS、1556 golden PASS无变化；探针删、日志 `.audit/r142-*`、docs20 §142。
+- **边界**：只改普通Modal panel初始焦点/整面板环；不改Confirm/Drawer/Image preview、Modal尺寸/关闭环/入场退场/Esc/业务按钮/API。像素仅Light standard；Dark/Compact/HighContrast/Confirm/多态未另测；旧backlog不变，goal active。
+
 ### Round 133：Image preview 缩放范围、工具禁用态与图片 transform 300ms Pose（2026-12-27，goal round 133）
 
 - **缩放语义/动画**：rc-image1.10 `Preview/index.js:56-58,155-159` 默认scaleStep.5/min1/max50，`useImageTransform.js:55-73` 倍率×1.5/÷1.5并夹取，`Footer.js:105-116` zoomOut≤1/zoomIn===50原生禁用，禁用icon color25%白；`image/style/index.js:244-250` img transform300ms motionEaseOut。旧本地线性±.25范围.25..4、工具永不禁用、无Pose瞬跳。现 `ant/media.go:18-40` 加300ms EaseOutCSS transformMotion与imagePreviewNextZoom夹取[1,50]；`:399-403` img Scale/Rotate加Pose300ms；`:329-373` tool加disabled，`.Disabled(...).DimDisabled(false)`、icon禁用opacity.25/启用.65且GroupHover.85仅启用、到边界点击后焦点交接到close保持窗口键盘连续。

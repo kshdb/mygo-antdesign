@@ -3371,3 +3371,23 @@
 ### 141.4 仍保留 / 边界
 
 - 本轮只改 Image preview 缩放范围/步进、zoomOut/zoomIn 禁用及焦点交接、预览图片 transform Pose300ms；不改切换/关闭背景 hover、工具栏布局/尺寸/图标图形、Reset 本地扩展、图片加载/源切换、pan/flip（本地未实现的 antd 其它操作）等。像素断言只是 Light standard 两图/纯色方块与标准初始/缩放帧；Dark/Compact 只在 golden 初始禁用图标上审核，HighContrast、旋转非方形图片/连续重叠点击、缩放中心不同等未另写大量像素测试。最大50由10次×1.5的离散规则验证（到顶后图片充满画布，不另以面积反推）；旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）仍保留，整体 goal 保持 active。
+
+## 142. Round 134：普通 Modal 键盘打开聚焦面板并显示整面板焦点环（2026-12-27，goal round 134）
+
+### 142.1 对照与缺口
+
+- antd Modal 的键盘焦点目标不是关闭按钮：`@rc-component/dialog@1.10.0 es/Dialog/index.js:58-60,87-90` 在 visible 打开时调用 `focusDialogContent()`→`contentRef.current.focus()`；`es/Dialog/Content/Panel.js:111-127` 的该 DOM 节点是 `role=dialog`、`className` 含 `ant-modal`、`tabIndex=-1`。键盘打开后命中 antd `modal/style/index.js:107-110`：`.ant-modal:focus-visible { borderRadius: token.borderRadiusLG; ...genFocusOutline(token) }`（`style/index.js:60-63`：3px solid `colorPrimaryBorder` #91caff、offset1），即围**整个 520px 宽面板**（圆角8 LG）的一圈3px环。antd Confirm 不同：`ConfirmDialog.js:73-76` 默认 `autoFocusButton:'ok'`，`components/ConfirmOkBtn.js:28` 设 `autoFocus` 聚焦确定按钮；所以只应改普通 Modal。
+- **旧探针**（520×420 Light，Column padding24 gap12；Button“打开对话框”Primary → Modal“确认操作”+一段正文）：Tab 聚焦触发按钮后 Enter 打开并等入场停稳，`role=dialog` 面板 bounds `{16,100,488,138.001}` 但 Focused=false；Focused 是 `role=button name="关闭"` bounds `{460,112,32,32}`，`91caff` 环 bbox `x456..495 / y108..147` 只围关闭按钮，整面板外沿 x36 的顶部 y96–98 只是背板灰 `#8b8b8b/#8a8a8a`，没有面板环。视觉上键盘打开只亮右上角32px小框，未对齐 antd 的整对话框环。
+
+### 142.2 实现
+
+- `ant/feedback.go:431-441` 在普通（`!cfg.confirm`）`modalElement` 的 `panel.Style(attrs...)` 后追加 `panel.TabStop(false).AutoFocus()`。MyGo `TabStop(false)` 是 HTML tabindex=-1 语义：Tab 会略过它、直接进内部控件；`AutoFocus` 在该层首次显示布局前调用 `panel.Focus()`，承接上次输入模态的 focus-visible 标志（键盘 Enter 打开则显示环，鼠标点击打开则不显示）。panel 沿用本地原有 `t.Radius+t.Space(.5)`=8 的圆角、主题 Focus 3px、默认 offset1 自动焦点环，因此无需另画伪环，正好得到 `.ant-modal:focus-visible` 的整面板外扩 offset1 几何。Confirm 分支不加 AutoFocus，保持其既有焦点行为（antd Confirm 默认 autoFocusButton ok 属独立范围，本轮未改也未另测）。
+
+### 142.3 验证
+
+- 新增 `ant/uiux_modal_focus_ring_test.go:23::TestUIUXModalPanelFocusRing`（520×420 Light，沿用旧探针 view）：`:91 keyboard-open-panel-focus` Tab 聚焦“打开对话框”后 Enter，等入场60帧内停稳；断言 `role=dialog` 的 AccessInfo Focused=true、bounds `{16,100,488,约138.001}`、无其他按钮同时 Focused；四边中点顶部 y96–98/底部 y239–241（bottom约238.001）/左 x12–14/右 x505–507 均纯 `#91caff`，环内间隔/外溢点不为环；全图 `91caff` bbox 必须 `x12..507 / y96..241`（面板 bounds 四周 -4..-2 与 +1..+3）。之后 Tab 三次依次聚焦 `关闭→取消→确定`（证明 panel 不进 Tab 顺序、不抢焦点），移走后旧面板环位置不再为 `#91caff`。`:146 mouse-open-no-focus-visible-ring` 鼠标点击打开：panel 仍按 rc-dialog 等价接收 Focused，但 focus-visible=false，在面板四边6个采样点均不出现 bluish 环（不误显键盘环）。2 子测全 PASS。
+- 完整 `go test ./ant -count=1` PASS（既有 Modal 窄窗、长正文滚动、关闭动效等）；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化：鼠标打开 Modal 的 golden 不出现焦点环）。临时探针 `ant/r142_modal_focus_probe_test.go` 已删，日志 `.audit/r142-*`；`@rc-component/dialog@1.10.0` 解包于 `.audit/rc-dialog-1.10.0`。
+
+### 142.4 仍保留 / 边界
+
+- 本轮只改普通非 confirm Modal 打开时的初始焦点目标/整面板 focus-visible 环（本地 Confirm 分支未动；Drawer、Image preview 等其它 DialogBase 调用方不走 Modal，也未动）。不改 Modal 的尺寸/标题/关闭按钮本身焦点环/入场缩放退场/业务按钮/键盘 Esc/遮罩关闭/API。像素断言仅 Light standard 默认宽520/窗口520×420、静态无关闭/自定义 footer 的普通 Modal；Dark/Compact/HighContrast、Confirm 的默认焦点、加载中/长正文/拖拽/多层 Modal 的初始焦点未另写像素测。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
