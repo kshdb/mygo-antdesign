@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 132：Image preview 边界切换按钮禁用语义与焦点环（2026-12-27，goal round 132）
+
+- **交互/焦点修正**：antd 预览 `@rc-component/image 1.10.0 PrevNext.js:19-32` 将首张“上一个”/末张“下一个”设为原生 disabled `<button>`；`image/style/index.js:269-274` 只把 icon color 降至25%白、background transparent，disabled按钮不进Tab且不对焦点环做整盒淡化；`rc-image Preview/index.js:194-212` 用 window keydown 保持方向键连续。本地旧只用整盒 `s.Opacity(.25)` 淡整按钮且仍 Focusable：旧探针首张 Tab1 焦点落在“上一个” `{12,160,40,40}`，环顶部y156–158混成 `#8d9ca9` 而非 `#91caff`。
+- **实现**：`ant/media.go:251-285` 背景按 atEnd 透明/默认Mask.1、hover仅非边界、图标 `s.Opacity(.25/1)` 带300ms动画、`btn.Disabled(atEnd).DimDisabled(false)`；`:180,192-197` 切到首/末张时 `closeBtn.Focus()`，防刚聚焦切换按钮变禁用后丢焦点、使本地 backdrop.OnKey 下←/→仍可续接（rc-image挂window）。
+- **验证**：新 `ant/uiux_image_preview_disabled_focus_test.go:22::TestUIUXImagePreviewBoundarySwitchDisabledFocus` 3子测 PASS：初始禁用上一个透明底内外#8c8c8c/图标峰值168、启用下一个底#858585/峰值254，首张Tab跳过上一个到下一个且环bluish；→末张反转禁用，Tab到启用上一个且环正常；聚焦箭头按→边界后焦点转关闭、←可回第一张。曾致既有`TestDisplay2ImageGroupSwitch`失败，焦点交接后PASS；全ant PASS，1556 golden PASS无变化；探针删、日志`.audit/r140-*`、docs20 §140。
+- **边界**：仅切换按钮边界disabled/样式/焦点连续性；**未改**底部缩放/旋转工具条disabled（antd默认min1/max50指数步进、本地.25..4线性，尚存差异）。像素仅Light standard两图；Dark/Compact/HighContrast/中间态/缩放未另测；旧backlog不变，goal active。
+
 ### Round 131：Pagination 省略号键盘聚焦时切换双箭头（2026-12-27，goal round 131）
 
 - **交互/焦点修正**：antd `pagination/style/index.js:555-564` 的 jump-prev/jump-next 在 `:focus-visible`（或子按钮聚焦）时显示双箭头、隐藏 •••，并 genFocusOutline（3px #91caff offset1）。本地 `ant/pagination.go:428-461` 原只以 `hover.Get()` 驱动两层 opacity/AccessHidden，Tab聚焦只有环；现 `showIcons = !disabled && (hover.Get() || btn.FocusVisible())` 同时驱动省略号/双箭头层及 AccessHidden，沿用 `paginationJumpMotion` 200ms EaseCSS 交叉淡出。未改布局/颜色/跳页/禁用/prev-next/API。

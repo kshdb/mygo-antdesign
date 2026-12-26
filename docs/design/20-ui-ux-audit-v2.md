@@ -3329,3 +3329,24 @@
 ### 139.4 仍保留 / 边界
 
 - 本轮只补 `jump-prev/jump-next` 省略号在键盘 FocusVisible 下的双箭头显示与隐藏层 Accessibility，保留原 hover 淡出与环；不改 prev/next、页码项、快跳输入、每页条数选择器的焦点行为，不改禁用/点击跳页时长/布局/API。像素测试只覆盖 Light standard 默认尺寸（32px）及其动画/焦点环；Dark/Compact/HighContrast、Small/Large 的聚焦状态、鼠标 hover 与键盘焦点同时存在的组合未另写聚焦像素断言（既有尺寸和 hover 功能测试均通过）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 140. Round 132：Image preview 边界切换按钮禁用语义与焦点环（2026-12-27，goal round 132）
+
+### 140.1 对照与缺口
+
+- antd 预览由 `@rc-component/image@1.10.0 es/Preview/PrevNext.js:19-32` 渲染切换按钮：`disabled: prevDisabled`（`current===0`）与 `disabled: nextDisabled`（`current===count-1`）是原生 `<button disabled>`，不可进入 Tab。antd `image/style/index.js:269-274` 的 `&-disabled` 仅对 `&, &:hover, &:active` 设 `color: previewOperationColorDisabled`（#fff 25%）、`background: transparent`、`cursor: not-allowed`；**不是**整个按钮 `opacity`。`:191-209` 的 `singleBtn` 给普通按钮 `&:focus-visible { genFocusOutline(token) }`（3px #91caff、offset1，颜色不在 color 继承下淡化）。`rc-image es/Preview/index.js:194-212` 把方向键监听在 `window`，所以切到边界后键盘仍可继续 ←/→。
+- **旧探针**（480×360 Light，`ImageGroup(红,蓝)` 打开预览；初始焦点关闭 buttons 后）：本地 `switchBtn` 只以 `s.Opacity(atEnd ? 0.25 : 1)` 淡化整个 ButtonBase，且未 `.Disabled(atEnd)`。因此首张时第一次 Tab 聚焦的是“上一个” `bounds {12,160,40,40}`（它不应可聚焦），焦点环顶部 y156–158 被整盒0.25 opacity混成 `#8d9ba9/#8d9ca9` 而不是主题 `#91caff`；`下一个` 位于 `{428,160,40,40}`。Tab 序列为 关闭→上一个→下一个→工具条…，边界禁用不阻挡键盘。切到末张后“下一个”同样仍可聚焦。功能上旧 `step` 已会把索引钳制在首/末，但视觉/语义/焦点顺序都不齐。
+
+### 140.2 实现
+
+- `ant/media.go:251-285` 的 `switchBtn`：保留按钮尺寸/圆角、图标与300ms `imagePreviewMotion` 过渡；把整盒 `s.Opacity` 移除，改为 `Background(func() atEnd ? s.Transparent : Mask@.1)`，hover 底色 `.2` 仅由 `s.When(!atEnd, s.Hover(...))` 在非边界生效（禁用 hover 仍透明）；透明度移到图标 `s.Opacity(atEnd ? 0.25 : 1)` 上并用同300ms `Opacity:true` 动画；最后 `btn.Disabled(atEnd).DimDisabled(false)`，由 MyGo 禁用阻止 Tab/焦点/点击且不自动再淡整盒。这样 antd 的 25% 图标、透明底、无色化焦点环和 disabled 语义一起对齐。
+- `ant/media.go:180,192-197`：`imagePreview` 的 `step` 在切到 `next==0 || next==count-1` 时调用 `closeBtn.Focus()`。本地按键挂在 backdrop/panel（`media.go:214-217`）而不是 window；刚点击或键盘聚焦的切换按钮到达边界后会变 disabled 并自然失焦，导致后续 ←/→ 收不到。将焦点交给预览内始终可用的关闭按钮，既保持焦点留在 Dialog 内，也让 ←/→ 经 backdrop.OnKey 继续工作；若焦点本就在关闭按钮则无感。未改方向键切图规则/缩放重置/边界钳制。
+
+### 140.3 验证
+
+- 新增 `ant/uiux_image_preview_disabled_focus_test.go:22::TestUIUXImagePreviewBoundarySwitchDisabledFocus`（480×360 Light，两图红/蓝，沿用 `newImagePreviewMotionTester` 打开稳定预览）：`:113 first-skips-disabled-prev` 初始 prev.Disabled=true、next.Disabled=false、bounds 40×40 在 x12/x428/y160；禁用“上一个”底色内外同为 `#8c8c8c`（透明），图标峰值亮度168（25%白），启用“下一个”底色 `#858585`、峰值254；指针悬停在禁用“上一个”上仍保持同样透明底与淡化图标。第一次 Tab 聚焦 `下一个`（`上一个`被跳过），其顶部焦点环 y156–158 为主题 `#91caff` bluish（旧盒 opacity 的 `#8d9ca9` 不通过）。`:145 last-skips-disabled-next` 关闭按钮聚焦时按→到末张、等300ms稳定：prev.Disabled=false/next.Disabled=true（镜像透明度/底色）；焦点仍在关闭，Tab 落到启用“上一个”并显示完整主题环。`:177 focused-arrow-boundary-keeps-keyboard` 先 Tab 到启用“下一个”，按→到末张后焦点转移到关闭按钮并停稳，再按←回第一张，断言边界 disabled 状态反转且焦点仍在预览内。
+- 该修复中途曾使既有 `TestDisplay2ImageGroupSwitch` 失败（点击“下一个”到末张后禁用致焦点丢失，随后←无效）；加入 `closeBtn.Focus()` 后既有测试与上述3子测均 PASS，覆盖“点击/键盘到达边界后键盘仍可继续”。`go test ./ant -run 'Image|Display' -count=1 -v` 相关全 PASS；完整 `go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化，静态图无预览）。3 个临时探针（Steps、preview focus、disabled bounds）已删，日志 `.audit/r140-*`；`@rc-component/image@1.10.0` 解包 `.audit/rc-image-1.10.0`。
+
+### 140.4 仍保留 / 边界
+
+- 本轮只改 Image preview 两侧切换按钮的边界 disabled 语义、禁用外观与焦点连续性；未改其尺寸/位置/图标/300ms hover 背景回程、点击/方向键切图结果。**未改**底部缩放/旋转工具条的 disabled 边界：`rc-image Footer.js:105-116` 的 zoomOut/zoomIn 在 scale<=minScale/===maxScale 时原生禁用，默认 minScale1/maxScale50、指数步进；本地仍是线性 .25..4 步进且 +/-在边界仍可聚焦点击（旧探测确认四个工具条环正常）。这是仍存的交互差异，后续单独处理。像素断言仅 Light standard、两图状态，Dark/Compact/HighContrast、多图中间态/缩放后重置/拖拽预览的 disabled 或焦点未另测。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

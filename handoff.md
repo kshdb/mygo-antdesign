@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 132（goal round 132，2026-12-27 02:xx）
+
+- **Image preview 边界按钮 gap**：`@rc-component/image 1.10.0 es/Preview/PrevNext.js:19-32` 原生 `<button disabled>` 首张prev/末张next，不进Tab；antd image/style/index.js:269-274 disabled只设 color 25%白+background transparent，非整盒opacity；singleBtn `:focus-visible genFocusOutline` 3px#91caff offset1不受icon color影响。rc-image Preview/index.js:194-212 use window keydown，所以边界后←/→仍可继续。旧本地只用 `s.Opacity(.25/1)`整盒且仍Focusable：480×360 Light ImageGroup红蓝 open聚焦close，旧Tab1聚焦上一个bounds{12,160,40,40}，顶部环y156-158因opacity混成#8d9ba9/#8d9ca9，非91caff；末张next同样可聚焦。
+- **实现** `ant/media.go:251-285` switchBtn：Background(func atEnd Transparent else Mask@.1)，Hover仅s.When(!atEnd)，移除按钮Opacity；icon s.Opacity(.25/1)配300ms imagePreviewMotion Opacity；`btn.Disabled(atEnd).DimDisabled(false)`。`:180,192-197` step到next==0||count-1时 `closeBtn.Focus()`。原因：刚点击/键盘聚焦箭头到边界后变disabled丢焦点，local backdrop.OnKey收不到后续←→；焦点交给预览内close保持，antd则window监听。mid fix曾使既有TestDisplay2ImageGroupSwitch失败，加入focus交接后PASS。
+- **验证** 新 `ant/uiux_image_preview_disabled_focus_test.go:22::TestUIUXImagePreviewBoundarySwitchDisabledFocus` 3子测：`:113 first...` initial prev.Disabled true/bg内外#8c8c8c/max亮度168，next disabledfalse/bg#858585/max254；hover禁用仍透明；first Tab=下一个，top ring y156-158 bluish；`:145 last...` close聚焦按→到末张settle300ms，prev enabled max254/bg#858585，next disabled max168/bg#8c8c8c，Tab→启用上一个正常环；`:177 focused-arrow...` Tab next后Right→末张焦点转close，Left→首张状态反转焦点close。Image|Display related PASS、full ant PASS、1556 golden PASS不变；3探针删（steps/image focus/image disabled），日志`.audit/r140-*`，docs20 §140、CHANGELOG已记，rc-image解包`.audit/rc-image-1.10.0`。
+- **边界/同步** 只改preview prev/next边界disabled+focus；**未改**底部zoomOut/zoomIn disabled差异（rc-image Footer.js105-116默认min1/max50指数步进，local .25..4线性、+/-边界仍可聚焦），作为backlog。像素仅Light standard两图；Dark/Compact/HighContrast/中间态未测。本轮start origin/main...HEAD0 0；提交后push最终sync核实。旧backlog不变，goal active。
+
 ### Round 131（goal round 131，2026-12-27 02:xx）
 
 - **Pagination 省略号键盘焦点缺双箭头**：antd `pagination/style/index.js:555-564` `jump-prev/jump-next &:focus-visible, &:has(> :focus-visible)` 让双箭头link-icon opacity1、ellipsis opacity0并genFocusOutline(3px #91caff offset1)；本地旧只hover.Get驱动两层。旧探针800×120 Light Pagination(signal1,42)，第6次Tab聚焦首个name下一页按钮bounds `{240,0,32,32}`，环已位于x236–238/右273–275/底33–35（默认offset1），但焦点后与260ms蓝墨恒1286、FrameRequested=false，无箭头切换。

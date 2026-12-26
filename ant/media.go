@@ -177,6 +177,7 @@ func imageThumb(t *ui.Theme, cfg *imageConfig, src func() ui.ImageSource, onOpen
 // 圆形关闭 + 底部居中药丸工具条；组图另有两侧切换按钮与键盘 ←/→。
 func imagePreview(t *ui.Theme, st *imagePreviewState) {
 	count := len(st.items)
+	var closeBtn ui.Element
 	step := func(delta int) {
 		if count <= 1 {
 			return
@@ -188,6 +189,13 @@ func imagePreview(t *ui.Theme, st *imagePreviewState) {
 		st.index.Set(next)
 		st.zoom.Set(1)
 		st.rotate.Set(0)
+		if next == 0 || next == count-1 {
+			// antd Preview 在 window 上监听方向键（rc-image Preview/index.js:194-212），
+			// 边界按钮变 disabled 时键盘仍可继续切图。本地键盘挂在 backdrop/panel；
+			// 刚聚焦（点击或按键）的切换按钮会随 index 到边界而 disabled 并失去焦点，
+			// 所以把焦点交给预览内一直可用的关闭按钮，维持焦点锁与 ←/→ 续接。
+			closeBtn.Focus()
+		}
 	}
 	keyFn := func(k ui.KeyEvent) bool {
 		if k.Mods != 0 {
@@ -219,7 +227,7 @@ func imagePreview(t *ui.Theme, st *imagePreviewState) {
 		// 关闭、切换、工具条都相对 backdrop 定位（s.Attach 相对父容器）。
 		backdrop.Children(func() {
 			// 关闭按钮：右上 32px 圆形，默认 10% 黑底（antd singleBtn），hover 20%。
-			closeBtn := ui.ButtonBase().Style(
+			closeBtn = ui.ButtonBase().Style(
 				s.Width(t.Space(8)),
 				s.Height(t.Space(8)),
 				s.Radius(t.Space(4)),
@@ -240,28 +248,41 @@ func imagePreview(t *ui.Theme, st *imagePreviewState) {
 
 			if count > 1 {
 				switchBtn := func(anchor s.Anchor, margin s.Attr, svg, label string, delta int, atEnd func() bool) {
+					// rc-image PrevNext 是原生 button disabled；antd 的 disabled
+					// 规则（image/style/index.js:269-274）只把 icon color 设为
+					// previewOperationColorDisabled（#fff 25%）、background 设
+					// transparent，不淡化整个按钮。保持底色/图标过渡，但边界
+					// 斜向按钮不进入焦点，也不因整盒 opacity 把焦点环染淡。
 					btn := ui.ButtonBase().Style(
 						s.Width(t.Space(10)),
 						s.Height(t.Space(10)),
 						s.Radius(t.Space(5)),
 						s.Align(s.Center),
 						s.Justify(s.Center),
-						s.Background(internal.Mask().Alpha(0.1)),
-						s.Hover(s.Background(internal.Mask().Alpha(0.2))),
-						ui.Animate(&ui.Transition{Animation: imagePreviewMotion, Colors: true, Opacity: true}),
+						s.Background(func() s.Color {
+							if atEnd() {
+								return s.Transparent
+							}
+							return internal.Mask().Alpha(0.1)
+						}),
+						s.When(func() bool { return !atEnd() }, s.Hover(s.Background(internal.Mask().Alpha(0.2)))),
+						ui.Animate(&ui.Transition{Animation: imagePreviewMotion, Colors: true}),
 						s.Attach(anchor, anchor),
 						margin,
-						s.Opacity(func() float32 {
-							if atEnd() {
-								return 0.25
-							}
-							return 1
-						}),
 					).Label(label)
 					btn.Children(func() {
-						Icon(svg, IconSizeDIP(t.Space(4)), IconColor(internal.OnMask()))
+						Icon(svg, IconSizeDIP(t.Space(4)), IconColor(internal.OnMask())).Style(
+							s.Opacity(func() float32 {
+								if atEnd() {
+									return 0.25
+								}
+								return 1
+							}),
+							ui.Animate(&ui.Transition{Animation: imagePreviewMotion, Opacity: true}),
+						)
 					})
 					btn.OnClick(func() { step(delta) })
+					btn.Disabled(atEnd).DimDisabled(false)
 				}
 				switchBtn(s.AnchorLeft, s.Margin(0, 0, 0, t.Space(3)), Left, loc().FindPrevious, -1, func() bool { return st.index.Get() <= 0 })
 				switchBtn(s.AnchorRight, s.Margin(0, t.Space(3), 0, 0), Right, loc().FindNext, 1, func() bool { return st.index.Get() >= count-1 })
