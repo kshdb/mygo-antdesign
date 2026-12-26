@@ -181,6 +181,37 @@ func TestUIUXConfirmAutoFocusButton(t *testing.T) {
 		}
 	})
 
+	t.Run("cancel-target-missing-falls-back-to-panel", func(t *testing.T) {
+		tt, open, okc, cancelc := newConfirm(t,
+			ant.ModalShowCancel(false),
+			ant.ConfirmAutoFocusButton(ant.ConfirmAutoFocusCancel))
+		defer tt.Close()
+		openByKeyboard(t, tt)
+		dialog := assertOnly(t, tt, "")
+		if dialog.Role != ui.RoleDialog || dialog.Bounds != (ui.Rect{X: 52, Y: 100, W: 416, H: 134.47754}) {
+			t.Fatalf("Cancel 目标不存在时应退回 role=dialog 面板：%+v", dialog)
+		}
+		if minX, maxX, minY, maxY := ringBBox(tt); minX != 48 || maxX != 471 || minY != 96 || maxY != 237 {
+			t.Errorf("Cancel 目标不存在时整面板焦点环 bbox=(%d..%d,%d..%d)，want (48..471,96..237)", minX, maxX, minY, maxY)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "取消"); ok {
+			t.Error("ModalShowCancel(false) 不应渲染取消按钮")
+		}
+		// 面板 tabindex=-1 不占 Tab 顺序；取消按钮不存在，所以第一次 Tab
+		// 直接到唯一按钮“确定”，Enter 仍按确定走。
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		assertOnly(t, tt, "确定")
+		if minX, maxX, minY, maxY := ringBBox(tt); minX != 375 || maxX != 447 || minY != 178 || maxY != 217 {
+			t.Errorf("退回面板后 Tab 确定环 bbox=(%d..%d,%d..%d)，want (375..447,178..217)", minX, maxX, minY, maxY)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if *okc != 1 || *cancelc != 0 || open.Peek() {
+			t.Errorf("Tab 后 Enter 应触发确定：ok=%d cancel=%d open=%v，want 1/0/false", *okc, *cancelc, open.Peek())
+		}
+	})
+
 	t.Run("mouse-open-keeps-focus-without-visible-ring", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string

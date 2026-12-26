@@ -3485,5 +3485,32 @@
 
 ### 146.4 仍保留 / 边界
 
-- 本轮新增三态选项与 Confirm 分支，不改普通 Modal 的 API 语义，不增加 antd 其余 Modal.confirm 配置（okType/okButtonProps/cancelButtonProps、完整自定义 footer 等仍未移植）；`ConfirmAutoFocusCancel` 与无取消按钮（`ModalShowCancel(false)`）同传时取消按钮不存在，不注册其 AutoFocus，仅剩的确定会由 DialogBase 默认接收焦点（antd 同样以是否存在该按钮为准，但本地未另写像素断言）。零值/未知值按默认 Ok 处理，属宽容归一而非新增 API 枚举扩展。
+- 本轮新增三态选项与 Confirm 分支，不改普通 Modal 的 API 语义，不增加 antd 其余 Modal.confirm 配置（okType/okButtonProps/cancelButtonProps、完整自定义 footer 等仍未移植）；`ConfirmAutoFocusCancel` 与无取消按钮（`ModalShowCancel(false)`）同传时取消按钮不存在，不注册其 AutoFocus，当时实现仅剩的确定会由 DialogBase 默认接收焦点（**该边界推断有误：Round139 §147 已更正为应按 antd 回退整面板并修复**）。零值/未知值按默认 Ok 处理，属宽容归一而非新增 API 枚举扩展。
 - 像素与环断言仅 Light standard、520×420、默认 Confirm 宽度/内容、两按钮；Dark/Compact/HighContrast、ConfirmDanger 与 none/cancel 的组合、长文/多层等未另写像素断言（Danger/宽度布局未改）。API 基线是固定版本 apidiff 生成，README/docsite API 页由随后全仓/门禁校验。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 147. Round 139：Confirm 指定 Cancel 但取消按钮被隐藏时的初始焦点修正（2026-12-27，goal round 139）
+
+### 147.1 对照与更正
+
+- antd 6.7.2 `modal/ConfirmDialog.js:72`：`mergedOkCancel = okCancel ?? type === 'confirm'`。`modal/components/ConfirmCancelBtn.js:19,27,30` 在 `mergedOkCancel` 为假时整枚按钮返回 `null`（只有存在时才看 `autoFocusButton === 'cancel'`）；`ConfirmOkBtn.js:28` 的 `autoFocus` 只在 `autoFocusButton === 'ok'` 时为 true。所以 `autoFocusButton:'cancel'` 但 `okCancel:false` 隐藏取消按钮时，**两个按钮都没有 autoFocus**；`@rc-component/dialog@1.10.0 es/Dialog/index.js:58-61,87-90` 的 `focusDialogContent()` 此时仍看到活动焦点在 wrapper 外，会把初始焦点放到 `tabIndex:-1` 的 `.ant-modal`/role=dialog 面板，而不是把“确定”当后备按钮。
+- Round138 §146.4 曾推断“仅剩的确定会由 DialogBase 默认接收焦点（antd 同样以是否存在该按钮为准）”，这个边界判断有误：本地 Round138 的条件只有 `!confirm || autoFocusButton==None` 才让 panel AutoFocus，`Cancel + ModalShowCancel(false)` 因而 skipped cancelBtn.AutoFocus、skipped okBtn.AutoFocus，最后被 DialogBase 默认聚焦“确定”。本轮对其修正。`ConfirmAutoFocusButton` 的 godoc 也补上“Cancel 同时隐藏取消按钮时回退整块面板”，不改 Round138 已新增的公开符号/API 基线。
+
+### 147.2 实现
+
+- `ant/feedback.go:462-464` 把 panel 初始焦点条件扩为：
+
+  ```go
+  focusPanel := !cfg.confirm || cfg.autoFocusButton == ConfirmAutoFocusNone ||
+      (cfg.autoFocusButton == ConfirmAutoFocusCancel && !cfg.showCancel)
+  ```
+
+  同文件 `:473-480` 在条件内说明：`ConfirmCancelBtn.js:26-30` 当 `showCancel=false` 返回 null、`ConfirmOkBtn` 仅在 Ok 时 autoFocus，故同样由 rc-dialog 聚焦整块面板。`ant/feedback.go:317-324` 的 `ConfirmAutoFocusButton` godoc 同步声明隐藏取消按钮的回退；没有新导出、无需重生 API 基线。除这个分支外：取消可见时 Cancel 仍聚焦取消；Ok/默认仍聚焦确定；None/普通 Modal 路径不变；布局/回调/动画均未改。
+
+### 147.3 验证
+
+- `ant/uiux_confirm_autofocus_button_test.go:22::TestUIUXConfirmAutoFocusButton` 扩展为 6 个子测组（mouse 组另有 cancel/none 两个子测），全部 PASS。新增 `:184 cancel-target-missing-falls-back-to-panel`：520×420 Light，`Confirm("确定删除？", ConfirmContent("此操作不可撤销"), ModalShowCancel(false), ConfirmAutoFocusButton(ConfirmAutoFocusCancel))`；键盘 Tab 到触发按钮后 Enter，入场停稳，唯一焦点为 `role=dialog` 面板 `{52,100,416,134.47754}`（非候选按钮）；整面板 `#91caff` 环 bbox `x48..471 / y96..237`；“取消”按钮不存在。下一次 Tab 直接聚焦唯一“确定” `{379.24,182.478,64.76,32}`，环 bbox `x375..447 / y178..217`；Enter 后 onOk=1、onCancel=0、open=false。原先 Round138 的 cancel/none/explicit-ok/ordinary-modal/mouse 回归均仍通过。
+- **修复前临时探针**（同一 view）：打开后 dialog `{52,100,416,134.47754}` Focused=false、“确定” `{379.24,182.478,64.76,32}` Focused=true，`#91caff` 环 bbox `x375..447 / y178..217`；Tab 后仍只聚焦确定（用户无法通过初始焦点看到取消按钮已隐藏的面板语义）。修复后见上段。完整 `go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化）。临时探针 `ant/r148_confirm_nocancel_probe_test.go` 已删，日志 `.audit/r148-*`。
+
+### 147.4 仍保留 / 边界
+
+- 本轮只修 `ConfirmAutoFocusCancel + ModalShowCancel(false)` 的初始焦点回退，不改变其它三态结果、默认 Confirm 的 OK 焦点、普通 Modal 的整面板焦点、公开 API/示例/API 基线、宽度/布局/颜色/动效/回调。像素与环断言只覆盖 Light standard 520×420 默认 Confirm 内容；Dark/Compact/HighContrast、ConfirmDanger、ConfirmAutoFocusNone+隐藏取消、长文/多层、鼠标打开此隐藏取消组合未另写像素测。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。

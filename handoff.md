@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 139（goal round 139，2026-12-27 04:xx）
+
+- **Round138 新边界 bug**：antd ConfirmDialog.js:72 mergedOkCancel=okCancel??type==='confirm'；ConfirmCancelBtn.js:19,27,30 当取消按钮不存在整枚返null、autoFocus只在cancel；OkBtn autoFocus只ok。故 `autoFocusButton:'cancel'` + `okCancel:false`/本地ModalShowCancel(false) 时无按钮autoFocus，rc-dialog1.10 Dialog/index.js:58-61,87-90 focusDialogContent回退`.ant-modal`面板而非确定。Round138 本地取消不存在→确定被DialogBase默认聚焦；§146.4旧推断错误，已更正。
+- **修复** `ant/feedback.go:462-464` panelAutoFocus条件扩为 `!cfg.confirm || autoFocusButton==None || (autoFocusButton==Cancel && !cfg.showCancel)`；`:473-480`注释，ConfirmAutoFocusButton godoc `:317-324`。无新导出/API基线不改；其它Cancel可见/Ok/默认/None/普通Modal/布局/动效不变。
+- **验证** `ant/uiux_confirm_autofocus_button_test.go:22` 扩为6子测组（mouse2子例）：新 `:184 cancel-target-missing...` Light520×420 ModalShowCancel(false)+Cancel，普通键盘打开→唯一焦点dialog{52,100,416,134.478}、环bbox48..471/96..237、无取消按钮；Tab→确定环375..447/178..217；Enter onOk1/onCancel0/openfalse。旧探针修复前确定Focused+环375..447；修复后PASS。旧5组仍PASS；full ant PASS、1556 golden PASS无变；探针`ant/r148_confirm_nocancel_probe_test.go`删，日志`.audit/r148-*`；docs20§147+§146.4更正。本轮start0 1(Round138待推)两次补推失败；下一轮先补推并推送本轮。
+- **边界/同步** 仅修Cancel目标缺失回退；像素仅Light standard520×420默认Confirm内容，Dark/Compact/HighContrast/Danger/None+隐藏取消/鼠标此组合未另测；API/示例未改。旧backlog不变，goal active。
+
 ### Round 138（goal round 138，2026-12-27 04:xx）
 
 - **新增缺口关闭**：antd6.7.2 ConfirmDialog.js:73-76 `base || base===null ? base : 'ok'` 保留显式 null；ConfirmOkBtn:28 仅 ok autoFocus，ConfirmCancelBtn:26-42 仅 cancel；ActionButton:31-45 setTimeout 按钮 focus；null 时按钮不抢焦，rc-dialog1.10 Dialog/index.js:58-61,87-90 focusDialogContent 聚焦 .ant-modal 面板（Panel.js:124 tabIndex -1）。Round135 当时仅默认 okBtn.AutoFocus、无 autoFocusButton 面，本轮关闭。

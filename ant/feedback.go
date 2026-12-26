@@ -317,8 +317,10 @@ const (
 // autoFocusButton）：ConfirmAutoFocusOk 聚焦确定按钮（默认；对应 'ok'），
 // ConfirmAutoFocusCancel 聚焦取消按钮（对应 'cancel'），ConfirmAutoFocusNone
 // 让两个按钮都不主动聚焦，焦点回到 role=dialog 面板（对应 null，rc-dialog 的
-// focusDialogContent 语义）。只对 ant.Confirm 生效；普通 ant.Modal 无论传入
-// 哪个值仍按自身规则聚焦整块面板（见 Modal）。零值/未知值按默认 Ok 处理。
+// focusDialogContent 语义）。若 Cancel 同时用 ModalShowCancel(false) 隐藏了
+// 取消按钮，则没有任何按钮可聚焦，与 antd 一样回退到整块面板。只对 ant.Confirm
+// 生效；普通 ant.Modal 无论传入哪个值仍按自身规则聚焦整块面板（见 Modal）。
+// 零值/未知值按默认 Ok 处理。
 func ConfirmAutoFocusButton(kind ConfirmAutoFocusKind) ModalOption {
 	return func(c *modalConfig) {
 		switch kind {
@@ -457,7 +459,9 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 				attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: 0, Color: internal.PanelShadow(t)}))
 			}
 			panel.Style(attrs...)
-			if !cfg.confirm || cfg.autoFocusButton == ConfirmAutoFocusNone {
+			focusPanel := !cfg.confirm || cfg.autoFocusButton == ConfirmAutoFocusNone ||
+				(cfg.autoFocusButton == ConfirmAutoFocusCancel && !cfg.showCancel)
+			if focusPanel {
 				// antd rc-dialog@1.10.0 es/Dialog/index.js:58-60,87-90 打开时
 				// focusDialogContent()；其内容节点 es/Dialog/Content/Panel.js:111-127
 				// 是 role=dialog 的 `.ant-modal`，tabIndex=-1，键盘打开时命中
@@ -468,6 +472,9 @@ func modalElement(open *ui.Signal[bool], title string, body func(), cfg *modalCo
 				// 的 tabindex=-1 初始焦点站，主题自动环跟随整面板圆角即可对齐。
 				// ConfirmAutoFocusNone 也走这里：antd autoFocusButton:null 时
 				// 两按钮 autoFocus 都 false，rc-dialog 仍聚焦 .ant-modal 面板。
+				// Cancel 但 showCancel=false 时也没有取消按钮可聚焦（antd
+				// ConfirmCancelBtn.js:26-30 返回 null、ConfirmOkBtn autoFocus
+				// 只在 'ok' 时为 true），同样由 rc-dialog 聚焦整块面板。
 				panel.TabStop(false).AutoFocus()
 			}
 			panel.Children(func() {
