@@ -425,6 +425,12 @@ func pagerEllipsis(t *ui.Theme, delta int, disabled bool, hover *ui.Signal[bool]
 		)
 	}
 	btn := ui.ButtonBase().Style(attrs...).Label(label)
+	// antd pagination/style/index.js:555-564：jump-prev/jump-next 不仅
+	// :hover，`:focus-visible`（及其子按钮聚焦）也会让双箭头显示、••• 隐藏，
+	// 同时给整枚 jump 按钮 genFocusOutline。MyGo 按钮自身提供主题焦点环，
+	// 这里把 FocusVisible 并入两层 opacity/AccessHidden 的显示条件，仍由
+	// 原有 200ms paginationJumpMotion 交叉淡出，不硬切。
+	showIcons := func() bool { return !disabled && (hover.Get() || btn.FocusVisible()) }
 	btn.Children(func() {
 		// 两层常驻、同位置叠放，hover 时只切 opacity（不再用 ui.Dynamic 硬切）；
 		// 不可见层同时 AccessHidden，读屏只看到当前显示的那一层。
@@ -433,12 +439,12 @@ func pagerEllipsis(t *ui.Theme, delta int, disabled bool, hover *ui.Signal[bool]
 			s.Align(s.Center), s.Justify(s.Center),
 			ui.Animate(&ui.Transition{Animation: paginationJumpMotion, Opacity: true}),
 			s.Opacity(func() float32 {
-				if !disabled && hover.Get() {
+				if showIcons() {
 					return 0
 				}
 				return 1
 			}),
-		).PassThrough(true).AccessHidden(func() bool { return !disabled && hover.Get() })
+		).PassThrough(true).AccessHidden(showIcons)
 		ellipsisLayer.Children(func() {
 			ui.Text("•••").Style(s.TextColor(internal.TextDisabled(t)), s.FontSize(t.FontSize))
 		})
@@ -447,12 +453,12 @@ func pagerEllipsis(t *ui.Theme, delta int, disabled bool, hover *ui.Signal[bool]
 			s.Gap(0), s.Align(s.Center), s.Justify(s.Center),
 			ui.Animate(&ui.Transition{Animation: paginationJumpMotion, Opacity: true}),
 			s.Opacity(func() float32 {
-				if !disabled && hover.Get() {
+				if showIcons() {
 					return 1
 				}
 				return 0
 			}),
-		).PassThrough(true).AccessHidden(func() bool { return disabled || !hover.Get() })
+		).PassThrough(true).AccessHidden(func() bool { return disabled || !showIcons() })
 		iconLayer.Children(func() {
 			for i := 0; i < 2; i++ {
 				if delta < 0 {

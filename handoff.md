@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 131（goal round 131，2026-12-27 02:xx）
+
+- **Pagination 省略号键盘焦点缺双箭头**：antd `pagination/style/index.js:555-564` `jump-prev/jump-next &:focus-visible, &:has(> :focus-visible)` 让双箭头link-icon opacity1、ellipsis opacity0并genFocusOutline(3px #91caff offset1)；本地旧只hover.Get驱动两层。旧探针800×120 Light Pagination(signal1,42)，第6次Tab聚焦首个name下一页按钮bounds `{240,0,32,32}`，环已位于x236–238/右273–275/底33–35（默认offset1），但焦点后与260ms蓝墨恒1286、FrameRequested=false，无箭头切换。
+- **实现** `ant/pagination.go:428-433` `showIcons := func() bool { return !disabled && (hover.Get() || btn.FocusVisible()) }`；`:441-447` ellipsis opacity showIcons→0 Else1，`AccessHidden(showIcons)`；`:455-461` icon opacity showIcons→1 Else0，`AccessHidden(disabled||!showIcons())`；保留200ms paginationJumpMotion/EaseCSS交叉淡出。未改布局/颜色/跳页/禁用/prev-next/API。
+- **验证** 新 `ant/uiux_pagination_focus_icons_test.go:21::TestUIUXPaginationEllipsisFocusVisibleCrossfade`（800×160 Light Column24 width700）：base310，第6次Tab focus，early1445/frameRequested true，96ms3853，260ms4004后停帧；四边3px #91caff offset1，顶内间隔白；Tab到下页42回程逐16ms `[1123,537,308,308,310,310]`终310停帧。Pagination相关15项PASS（existing hover test base310 early400 mid2874 last3028），full ant PASS、1556 golden PASS无变；探针 `ant/r139_pagination_focus_probe_test.go`删，日志 `.audit/r139-*`，docs20 §139、CHANGELOG已记。
+- **边界/同步** 仅默认Light standard32px省略号focus visibility+环；不改其他分页构件，Dark/Compact/HighContrast/Small/Large聚焦及hover+focus叠加未另测；旧backlog不变，goal active。本轮开头补推Round130 e7b1966b两次失败（0 1），本轮提交后再推，最终以git同步核实。
+
 ### Round 130（goal round 130，2026-12-27 02:xx）
 
 - **Upload Dragger 焦点贴合边框**：antd `upload/style/dragger.js:22-31` focus-visible 在 `.ant-upload-btn`（antd Upload.js:392-404 的 RcUpload 嵌套；rc-upload@1.1.1 AjaxUploader.js:342-363 合并 className 且 role=button/tabIndex=0），直接 `outline: 3px solid colorPrimaryBorder`，无 outlineOffset=>CSS默认0，不是 genFocusOutline offset1。内层按钮 border box 在外层 `.ant-upload-drag` 1px 边框内。

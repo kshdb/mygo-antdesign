@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 131：Pagination 省略号键盘聚焦时切换双箭头（2026-12-27，goal round 131）
+
+- **交互/焦点修正**：antd `pagination/style/index.js:555-564` 的 jump-prev/jump-next 在 `:focus-visible`（或子按钮聚焦）时显示双箭头、隐藏 •••，并 genFocusOutline（3px #91caff offset1）。本地 `ant/pagination.go:428-461` 原只以 `hover.Get()` 驱动两层 opacity/AccessHidden，Tab聚焦只有环；现 `showIcons = !disabled && (hover.Get() || btn.FocusVisible())` 同时驱动省略号/双箭头层及 AccessHidden，沿用 `paginationJumpMotion` 200ms EaseCSS 交叉淡出。未改布局/颜色/跳页/禁用/prev-next/API。
+- **验证**：新 `ant/uiux_pagination_focus_icons_test.go:21::TestUIUXPaginationEllipsisFocusVisibleCrossfade`：第6次Tab聚焦 jump-next（32×32），墨量 base310→early1445→96ms3853→260ms4004停帧（旧探针焦点后恒1286、无帧）；环四边3px #91caff/offset1；Tab移走后逐帧回程 `[1123,537,308,308,310,310]`，终回310并停帧。Pagination相关15项PASS（hover淡出仍310→400→2874→3028）、完整ant PASS、1556 golden PASS无变化；探针删、日志 `.audit/r139-*`、docs20 §139。
+- **边界**：仅默认Light standard 32px省略号的focus双箭头与环验证；不改其他分页构件，Dark/Compact/HighContrast/Small/Large聚焦及hover+focus叠加未另测；旧backlog不变，goal active。
+
 ### Round 130：Upload Dragger 焦点环贴合 `.ant-upload-btn` 边框（2026-12-27，goal round 130）
 
 - **焦点几何修正**：antd `upload/style/dragger.js:22-31` 的 focus-visible 在 RcUpload 内层 `role=button.ant-upload-btn` 上，直接 `outline:3px solid colorPrimaryBorder` 且默认 outline-offset0（不是 genFocusOutline 的 offset1）；Upload.js:392-404 / rc-upload AjaxUploader.js:342-363 证明内层按钮 border box 在外层 `.ant-upload-drag` 1px 边框内。旧探针 800×420 Light 拖放区 bounds `{24,24,652,127.117}`，ButtonBase 默认外环顶部 y20–22/左 x20–22/右 x677–679/底 y152–154，留1px白缝；现 `ant/upload.go:315-347` `FocusRing(false).FocusRingOffset(0).DrawOver` 对内缩1px的按钮盒用 zoneRadius 自绘，环顶 y22–24/左 x22–24/右 x675–677/底 y150–152，bbox x22..677/y22..152，贴住并覆盖外框线。

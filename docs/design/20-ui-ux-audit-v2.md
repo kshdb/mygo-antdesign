@@ -3308,3 +3308,24 @@
 ### 138.4 仍保留 / 边界
 
 - 本轮只改默认 Upload Dragger 拖放区由 Tab 聚焦时的焦点环几何；不改普通 Upload 按钮/picture/picture-card 的模式、列表操作/删除按钮的 focus-visible opacity、禁用/已满态、拖放或点击行为。像素断言仅 Light standard 默认高度（127.117）与 `#fafafa` 空文件状态；Dark/Compact/HighContrast、已有文件列表/上传进度、drag-over 同时出现时的环颜色或叠画未另写像素测，环色/半径仍走主题令牌。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
+
+## 139. Round 131：Pagination 省略号键盘聚焦时切换双箭头（2026-12-27，goal round 131）
+
+### 139.1 对照与缺口
+
+- antd 6.7.2 `pagination/style/index.js:555-564`：`jump-prev/jump-next` 在 `&:focus-visible, &:has(> :focus-visible)` 时把 `.ant-pagination-item-link-icon` 双箭头 `opacity:1`、`.ant-pagination-item-ellipsis` `opacity:0`，并对该 jump 项应用 `genFocusOutline(token)`（3px `colorPrimaryBorder` #91caff、offset1）。相邻 `:566-568` 另给 prev/next 链接焦点环。也就是说键盘聚焦省略号时既要出现标准焦点环，也要把 `•••` 换成可操作的双箭头（原 200ms 交叉过渡继续生效），不能只亮环。
+- **旧探针**（800×120 Light，直接 `ant.Pagination(signal1, 42)`）：200ms 内第6次 Tab 聚焦到首个同名「下一页」按钮（jump-next 省略号），bounds `{240,0,32,32}`；ButtonBase 默认焦点环已在左侧 x236–238、右侧 x273–275、底部 y33–35（相对 bounds 外4..2 / +1..+3，顶部因画布 y0 被裁）。但焦点后立即与等待260ms 的蓝色箭头墨量都是 1286、`FrameRequested=false`；即 `•••` 从未切到双箭头，缺的是 `:focus-visible` 视觉状态而不是焦点环。
+
+### 139.2 实现
+
+- `ant/pagination.go:428-433` 在 `pagerEllipsis` 定义 `showIcons := func() bool { return !disabled && (hover.Get() || btn.FocusVisible()) }`，把原仅 hover 的显示条件扩展为 hover 或 ButtonBase 的键盘 FocusVisible；用其查询而非一次性状态，Tab 进入/离开与焦点环重绘同步。
+- `ant/pagination.go:437-447,451-461`：省略号层 `s.Opacity` 在 showIcons 时→0、否则1，`AccessHidden(showIcons)` 隐藏不可见层；双箭头层 opacity 在 showIcons 时→1、否则0，`AccessHidden(disabled || !showIcons())`。两层仍各自由现有 `paginationJumpMotion`（200ms、`internal.EaseCSS`、`Opacity:true`）做交叉淡出；未改布局、字号、图标颜色、hover/click/jump 或禁用行为，也未改 prev/next 箭头或数字页按钮。
+
+### 139.3 验证
+
+- 新增 `ant/uiux_pagination_focus_icons_test.go:21::TestUIUXPaginationEllipsisFocusVisibleCrossfade`（800×160 Light，Column padding24 width700，Pagination(signal1,42)）：静止省略号基线蓝墨310、不请求帧；前5次 Tab 到页码1..5后，第6次到 jump-next（按钮32×32、FocusVisible=true）。聚焦首帧 `FrameRequested=true`、墨量1445（旧实现此刻并之后都停1286）；96ms 中途3853、260ms 终态4004、之后停帧；逐项断言增长/中途/终态。焦点环四边为默认 offset1 的3px `#91caff`（顶/左 -4..-2、右/下 +1..+3；顶部内间隔 y-1 白），与 antd genFocusOutline 目标一致。
+- 同一测试 Tab 移到下一页42 后：立即请求帧，逐16ms 回程采样 `[1123,537,308,308,310,310]`，至少出现严格介于双箭头终值4004与基线310之间的中间墨量，最终回基线310且停帧，证明 focus-visible 双向过渡经同一200ms EaseCSS而非硬切/仅 hover。`go test ./ant -run 'Pagination' -count=1 -v` 15 项 PASS（含 `TestUIUXPaginationEllipsisHoverCrossfade`：hover 基线310→首帧400→96ms2874→终态3028；尺寸 Small/Middle/Large 等）；`go test ./ant -count=1` PASS；`go test ./samples -run '^TestControlScreenshots$' -count=1` PASS（1556 golden 无变化，静态图无焦点）。临时探针 `ant/r139_pagination_focus_probe_test.go` 已删，日志 `.audit/r139-*`。
+
+### 139.4 仍保留 / 边界
+
+- 本轮只补 `jump-prev/jump-next` 省略号在键盘 FocusVisible 下的双箭头显示与隐藏层 Accessibility，保留原 hover 淡出与环；不改 prev/next、页码项、快跳输入、每页条数选择器的焦点行为，不改禁用/点击跳页时长/布局/API。像素测试只覆盖 Light standard 默认尺寸（32px）及其动画/焦点环；Dark/Compact/HighContrast、Small/Large 的聚焦状态、鼠标 hover 与键盘焦点同时存在的组合未另写聚焦像素断言（既有尺寸和 hover 功能测试均通过）。旧 backlog（Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等）不变，整体 goal 保持 active。
