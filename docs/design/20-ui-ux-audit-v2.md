@@ -3725,3 +3725,28 @@
 
 - 这是本地对 `ui.Show` 分支替换的两阶段适配：新旧色起点先画32ms再切换目标，因此比 antd 同按钮立即开始的曲线多一小段旧色驻留；起点用固定的 colorLink/success，不取点击瞬间真实 hover/pressed 色。恢复分支置于指针仍在按钮上的悬停场景；指针在成功态期间移开、键盘触发、快速重入等未逐像素测。颜色过渡不改变 Check/Copy 图标替换时点或其它操作单元；Dark/Compact/HighContrast 未另测，展开/折叠/编辑操作按钮仍未实现。无新 API，3秒时长不变。
 - 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性）仍保留；整体 goal 保持 active。
+
+## 156. Round 148：ant-mobile Dropdown 标题按压缩放 .7 透明度（2026-12-27，goal round 148）
+
+### 156.1 对照与缺口
+
+- antd-mobile v5.43.0 `components/dropdown/dropdown.css:41-43`：`.adm-dropdown-item .adm-dropdown-item-title:active { opacity: 0.7 }`，没有 opacity transition（按下即变、松开即回）；`.adm-dropdown-item-title` 是包含文字与箭头的标题内容块。本地 `antmobile.Dropdown(open, anchor, ...)` 把调用方 anchor 直接塞进透明 `anchorHost`，没有按下变浅；`anchorHost` 常用可交互 Button 作为标题。
+- 旧实现/探针：静态 `ui.Text` 锚点不是 MyGo 可交互控件，PressButton 不会形成 Pressed（核心色一直51）；对真实交互 Button，旧包装不增加任何页位透明——独立主色 Button 与 Dropdown 锚点按下第二帧同为自身按压色 `(21,116,248)`（或默认 Button 同为248），没有 `.7 + 白底 .3` 的变浅。`GroupPressed` 写在 .Group() 自身也不生效（MyGo 只把 groupPressed 借给组内的依赖元素）。
+
+### 156.2 实现
+
+- `ant-mobile/float.go:503-510`：把 anchorHost 设为 `Group()`，组内新增一层 `pressed := ui.Box().Style(s.GroupPressed(s.Opacity(0.7)))`，并让 `pressed.Children(anchor)`。MyGo 在任一组内后代按下时向依赖元素借出 groupPressed，内层整块（文字、图标、Button 自带外观）一起乘 .7；松开即回。没有给 opacity 加 Transition，保持上游 CSS 的即时行为。
+- 只改 Dropdown 触发标题的按压外观：anchorHost 仍是 AttachTo 的锚点与弹层几何基准，弹层 Mask/slide、选项背景、onSelect/关闭、anchor 点击/焦点/键盘语义及公开 API 均不变。普通非交互 Text 锚点因 MyGo 不产生 Pressed 状态而不会变浅；用 Button（本地文档示例）等可交互锚点才触发。
+
+### 156.3 验证
+
+- 新增 `ant-mobile/uiux_dropdown_pressed_opacity_test.go:21::TestUIUXMobileDropdownAnchorPressedOpacity`，全 PASS：
+  - 390×200 Light（`Apply(Light())`），Column padding24/Gap12；Dropdown 锚点为 `Button("筛选", ButtonColor(ColorPrimary))`，同屏放独立 `Button("独立", ButtonColor(ColorPrimary))`，采样按钮内部纯底色（`rect.X+8, centerY`）。
+  - 初始两者均 `(22,119,255)` 且 `Animating=false`。按下锚点第2帧为 `(91,158,250)` 且 Button 过渡 `Animating=true`；松开移开并 Advance500ms 后精确恢复 `(22,119,255)`。
+  - 独立 Button 单独按到第2帧得自身 Pressed 色 `(21,116,248)`。锚点逐通道等于 `round(.7×独立Pressed + .3×255)`：R=91、G=158、B=250（允许1级取整误差），证明父层 .7 透明度确实叠加；只有自身 Pressed 的248会失败。
+- 完整 `ant-mobile`（含既有 DropdownSelect/NilSignal/BelowAnchor）、完整 `ant` 与1556 golden PASS（静态没按下，无变化）。临时探针 `ant-mobile/r157_mobile_dropdown_pressed_probe_test.go` 已删，日志 `.audit/r157-*`；静态门禁见收尾记录。
+
+### 156.4 仍保留 / 边界
+
+- 只补触发标题的 active opacity；上游 Dropdown.Item 的固定导航条/箭头旋转（dropdown.css:33-39）和 Dropdown 子菜单 API 未移植，本地保留受控弹层 + 任意 anchor 的简化签名，未新增或改变控件 API。纯静态 Text anchor 没有 MyGo pressed 状态，不适用；显式禁用/长按拖动其它行为未改。像素断言仅 Light standard 主色实底 Button，Dark/Compact/HighContrast、其它 anchor 类型/内容未逐像素测；.7 是上游 CSS 固定值，按样式铁律仅作用于 opacity（颜色仍全部来自主题）。
+- 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性）仍保留；整体 goal 保持 active。

@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 148（goal round 148，2026-12-27 06:xx）
+
+- **新缺口**：antd-mobile5.43 `dropdown.css:41-43` `.adm-dropdown-item-title:active {opacity:.7}` 无transition。本地Dropdown anchorHost透明Box无pressed反馈；静态Text无Press来源；交互Button旧包装不再加.7（默认Button按下与独立均248；主色对照独立Pressed(21,116,248)）。GroupPressed只能由组借给内部依赖元素，写在.Group()自身无效。
+- **实现** `ant-mobile/float.go:503-510` anchorHost `ui.Box().Style(AlignSelf,Shrink).Group()`；组内 `pressed := ui.Box().Style(s.GroupPressed(s.Opacity(0.7)))`、`pressed.Children(anchor)`；AttachTo仍锚anchorHost。无Transition（上游instant）；弹层mask/slide/选项背景/点击回调/API不变；普通Text anchor因MyGo无pressed不触发，Button等交互anchor触发。
+- **验证** 新`ant-mobile/uiux_dropdown_pressed_opacity_test.go:21::TestUIUXMobileDropdownAnchorPressedOpacity` PASS：390×200 Light apply Light, Columnpad24gap12 Dropdown(Button筛选Primary)+独立Button(独立Primary)；初始均(22,119,255)无帧；锚点Pressed第2帧(91,158,250)，松手移开Advance500ms恢复22,119,255；独立Pressed第2帧(21,116,248)；锚点每通道=round(.7独立+.3*255) [R91,G158,B250] ±1。全部Dropdown/full ant-mobile/ant/1556 golden PASS无变；临时probe r157删，日志`.audit/r157-*`。
+- **边界/同步** 仅active opacity；上游Dropdown.Item导航条/箭头旋转/子菜单API未移植，本地仍是受控弹层+任意anchor。像素Light standard主色Button；Dark/Compact/HC/其它anchor未逐像素。旧backlog不变，goal active。本轮start0 0；收尾gates/push核实。
+
 ### Round 147（goal round 147，2026-12-27 06:xx）
 
 - **新缺口**：antd6.7.2 `CopyBtn.js:37-45` 同一operationUnit按钮按copied加copy-success换Check；`typography/style/index.js:59-76`/mixins copy-success及hover colorSuccess；operationUnit transition all300ms缺省ease。旧probe480×120 Light Rowpad20 Paragraph(TextCopyable) bounds168.66..，初始minSum402蓝→点击首帧304绿、Animating=false；旧ui.Show无可见补间。

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 148：ant-mobile Dropdown 标题按压缩放 .7 透明度（2026-12-27，goal round 148）
+
+- **对照/缺口**：antd-mobile5.43 dropdown.css:41-43 `.adm-dropdown-item-title:active {opacity:.7}`（无transition）。本地Dropdown anchorHost无pressed反馈；独立Button按下第二帧(21,116,248)，旧锚点同样仅Button自身按压色，无父层.7。
+- **实现/验证**：`ant-mobile/float.go:503-510` anchorHost.Group()外包内层`ui.Box().Style(s.GroupPressed(s.Opacity(0.7)))`，anchor放内层让任意后代pressed上借状态；未改弹层/选项/API。新`ant-mobile/uiux_dropdown_pressed_opacity_test.go:21::TestUIUXMobileDropdownAnchorPressedOpacity` PASS：主色Button初始(22,119,255)，锚点按第2帧(91,158,250)，独立Pressed(21,116,248)，逐通道=round(.7×独立+.3×255)±1；松开移开500ms恢复主色。full ant-mobile/ant/1556 golden PASS无变；探针删，日志`.audit/r157-*`。
+- **边界**：仅active opacity，非交互Text anchor不形成pressed；上游Dropdown.Item导航条/箭头旋转/子菜单API仍未移植，沿用本地受控弹层+任意anchor签名。像素Light standard主色Button，Dark/Compact/HC/其它anchor未逐像素。旧backlog不变，goal active。
+
 ### Round 147：Typography 复制成功/3秒恢复补300ms颜色过渡（2026-12-27，goal round 147）
 
 - **对照/缺口**：antd6.7.2 CopyBtn.js:37-45 同一operationUnit按钮按copied加copy-success类并换Check；copy-success及hover均colorSuccess，operationUnit transition all300ms ease。本地ui.Show直接换分支。旧probe480×120 Light Paragraph(TextCopyable)：初始蓝sum402，点击首帧即成功绿304、Animating=false且无中间色。

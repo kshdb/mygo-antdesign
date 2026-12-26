@@ -500,8 +500,15 @@ func Dropdown(open *ui.Signal[bool], anchor func(), opts ...DropdownOption) ui.E
 
 	host := ui.Column().Style(s.AlignSelf(s.Start), s.Shrink(0))
 	host.Children(func() {
-		anchorHost := ui.Box().Style(s.AlignSelf(s.Start), s.Shrink(0))
-		anchorHost.Children(anchor)
+		anchorHost := ui.Box().Style(s.AlignSelf(s.Start), s.Shrink(0)).Group()
+		anchorHost.Children(func() {
+			// antd-mobile dropdown.css:41-43：标题 .adm-dropdown-item-title:active
+			// 整块 opacity:.7（无 transition，按下即变、松开即回）。MyGo 的
+			// GroupPressed 只施加在组内依赖元素上，所以 Group 外包一层再套
+			// 标题内容；按下任意后代时整块文字/图标一起变浅。
+			pressed := ui.Box().Style(s.GroupPressed(s.Opacity(0.7)))
+			pressed.Children(anchor)
+		})
 		ui.Show(open, func() {
 			ui.Overlay(func() {
 				mask := Mask(MaskOnClick(func() { open.Set(false) }))
