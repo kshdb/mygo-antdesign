@@ -829,6 +829,8 @@ var numberInputActionsMotion = ui.Animation{Duration: 200 * time.Millisecond, Ea
 // （NumberInputControls(false)）不渲染动作列，输入区用完整可用宽（默认隐藏时
 // 用满、展开时让位）。controls=false 只隐藏按钮，键盘 ↑/↓ 步进仍生效。步进按钮有
 // NumberIncrease / NumberDecrease 朗读名，可 Tab 聚焦、Enter 步进。
+// NumberInputUpIcon / NumberInputDownIcon 可分别替换两个步进字形（antd
+// controls={{upIcon,downIcon}}）；空串或未传保持默认 Up/Down。
 //
 //	port := ui.NewSignal(8080.0)
 //	ant.NumberInput(port,
@@ -1176,7 +1178,14 @@ func NumberInput(value *ui.Signal[float64], opts ...ControlOption) ui.Element {
 					btn.OnHover(func(in bool) { selfHover.Set(in) })
 					btn.Children(func() {
 						// 图标颜色跟随按钮文字色（含 Hover 状态）。
-						Icon(ar.icon, IconSizeDIP(internal.Rem(t, 0.55)))
+						glyph := ar.icon
+						if ar.dir > 0 && cfg.numUpIcon != "" {
+							glyph = cfg.numUpIcon
+						}
+						if ar.dir < 0 && cfg.numDownIcon != "" {
+							glyph = cfg.numDownIcon
+						}
+						Icon(glyph, IconSizeDIP(internal.Rem(t, 0.55)))
 					})
 					btn.OnClick(func() {
 						if cfg.disabled || exhausted() {

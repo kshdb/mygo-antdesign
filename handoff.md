@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 162（goal round 162，2026-12-27 10:xx）
+
+- **NumberInput自定义步进图标**：antd6.7.2 input-number/index.js:82-87默认UpOutlined/DownOutlined，controls对象upIcon/downIcon可独立覆盖、空回落；`!controls||disabled||readonly`不显示。Round159 bool后§167.4留对象图标边界。
+- **API/实现**：ant/control.go:70 `numUpIcon,numDownIcon`；:128-140新增 `NumberInputUpIcon(svg string) ControlOption` / `NumberInputDownIcon(svg string) ControlOption`（ant.Plus/Minus等SVG常量，空串默认）。ant/input.go:1181-1186按方向非空替换glyph仍走既有Icon/尺寸/颜色；朗读名/步进/控件bounds/controls=false行为不变。
+- **验证**：探针 `.audit/r171-icon-probe.log`（ant/r171 probe已删）：360×180 Light hover240ms，default/PlusMinus最小R102、<230像素up18/down35 vs up28/down37（Minus细线在<200阈值为0是误判，改230）。新 `ant/uiux_numberinput_control_icons_test.go:14,64::TestUIUXNumberInputControlIcons` 四子测custom-plus-minus/only-up-plus/only-down-minus/empty-falls-back：两侧独立替换、空串逐字节等默认、墨迹>0；全部NumberInput回归/docsite覆盖PASS；1556截图0变化。
+- **示例/边界**：samples/input/demo.go:91描述更新、:943::NumberStepperDemo第一只加UpIcon(Plus)/DownIcon(Minus)（:953-954），第二只仍controls(false)。仅SVG字符串Option，不支持任意ReactNode/对象/组件token handleVisible:true；Light实测暗/紧凑由既有基线；旧backlog（Notification600+200、Menu、ghost、RM、Tooltip离开、handleVisible token、TextInput滚动、ant-mobile等）保留，goal active。静态gates全过（gofmt clean/vet/internal check/lint0 issues/apidiff兼容新增两Option/docsite覆盖），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 161（goal round 161，2026-12-27 10:xx）
 
 - **Slider箭头统一圆角楔形**：antd6.7.2 SliderTooltip.js:32-37直接渲染Tooltip、useMergedArrow默认show=true，故Slider/RangeSlider值气泡箭头同Round160 roundedArrow（size16/外弧4/尖弧2/arrowOffset12）；Round160只改Tooltip本体留Slider独立旧12×5三角边界。

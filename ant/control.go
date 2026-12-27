@@ -65,6 +65,9 @@ type controlConfig struct {
 	step     float64
 	// numControlsOff 关闭 NumberInput 的步进列（antd controls=false）。
 	numControlsOff bool
+	// numUpIcon / numDownIcon 替换 NumberInput 上下步进按钮的 SVG 字形
+	// （antd controls={{upIcon,downIcon}}）；空串保持默认 Up/Down。
+	numUpIcon, numDownIcon string
 	// ratingMax 评分的满分（星标个数）；0 表示默认 5。
 	ratingMax int
 	// 金额输入（DecimalInput）的区间与步长，以字符串给出（不经过浮点）。
@@ -116,9 +119,24 @@ func NumberStep(step float64) ControlOption {
 // NumberInputControls 控制 NumberInput 是否显示右侧上下步进按钮（antd
 // InputNumber 的 controls，默认 true）。传 false 时不渲染步进列，输入区使用
 // 完整可用宽度；数值范围/步长与键盘 ↑/↓ 步进、输入编辑和 OnChange 仍生效。
-// antd controls 的自定义 { upIcon, downIcon } 对象暂不支持。
+// antd controls 的自定义 { upIcon, downIcon } 对象在 Go 中拆为
+// NumberInputUpIcon / NumberInputDownIcon 两个可选图标；空串保持默认。
 func NumberInputControls(b bool) ControlOption {
 	return func(c *controlConfig) { c.numControlsOff = !b }
+}
+
+// NumberInputUpIcon 自定义 NumberInput 右侧「增加」步进按钮的 SVG 图标（antd
+// controls.upIcon），如 ant.Plus；空串保持默认 ant.Up。只替换字形，不改按钮的
+// NumberIncrease 朗读名、尺寸、颜色跟随或步进行为；controls=false 时不显示。
+func NumberInputUpIcon(svg string) ControlOption {
+	return func(c *controlConfig) { c.numUpIcon = svg }
+}
+
+// NumberInputDownIcon 自定义 NumberInput 右侧「减少」步进按钮的 SVG 图标（antd
+// controls.downIcon），如 ant.Minus；空串保持默认 ant.Down。只替换字形，不改
+// NumberDecrease 朗读名、尺寸、颜色跟随或步进行为；controls=false 时不显示。
+func NumberInputDownIcon(svg string) ControlOption {
+	return func(c *controlConfig) { c.numDownIcon = svg }
 }
 
 // DecimalBounds 金额输入（DecimalInput）的取值区间与步长。用字符串传参是

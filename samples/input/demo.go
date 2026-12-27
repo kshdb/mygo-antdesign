@@ -88,7 +88,7 @@ func Demo() samples.WidgetDemo {
 			},
 			{
 				Title:       "数字步进（NumberInput）",
-				Description: "NumberInput 默认上下箭头按 NumberStep 步进；NumberInputControls(false) 隐藏按钮，键盘 ↑/↓ 仍可调整。",
+				Description: "NumberInput 按钮按 NumberStep 步进，可用 Up/DownIcon 自定义字形；controls(false) 隐藏按钮后键盘 ↑/↓ 仍可调。",
 				Code:        samples.Extract(demoSrc, "stepper"),
 				View:        NumberStepperDemo,
 				Page:        "NumberInput",
@@ -946,7 +946,13 @@ func NumberStepperDemo() {
 	n := ui.NewSignal(float64(3))
 	plain := ui.NewSignal(float64(7))
 	col.Children(func() {
-		ant.NumberInput(n, ant.NumberRange(0, 10), ant.NumberStep(1))
+		ant.NumberInput(
+			n,
+			ant.NumberRange(0, 10),
+			ant.NumberStep(1),
+			ant.NumberInputUpIcon(ant.Plus),
+			ant.NumberInputDownIcon(ant.Minus),
+		)
 		ant.NumberInput(
 			plain,
 			ant.NumberRange(0, 10),

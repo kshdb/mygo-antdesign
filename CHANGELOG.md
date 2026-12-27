@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 162：NumberInput controls 自定义步进图标（NumberInputUpIcon / NumberInputDownIcon；默认 Up/Down，空串回落）（2026-12-27，goal round 162）
+
+- **真源/缺口**：antd 6.7.2 `input-number/index.js:82-87`：input模式默认upIcon=UpOutlined/downIcon=DownOutlined；controls对象可按`upIcon||upIcon`/`downIcon||downIcon`独立覆盖，空侧回落；`!controls||disabled||readonly`仍不显示。Round159只bool，§167.4留下对象图标边界。
+- **API/实现**：`ant/control.go:70` `numUpIcon,numDownIcon` 私有字段；`:128-140` 兼容新增 `NumberInputUpIcon(svg string) ControlOption` / `NumberInputDownIcon(svg string) ControlOption`（svg用ant图标常量，如Plus/Minus；空串默认）。`ant/input.go:1181-1186` 仅按方向/非空替换 `glyph`，仍走既有 `Icon(...)`与朗读名/尺寸/颜色/步进；controls=false自然忽略。
+- **验证/示例**：探针`.audit/r171-icon-probe.log`确认默认与Plus/Minus最小R皆102、<230非白像素18/35 vs28/37（<200阈值曾把细线Minus误判0，调阈值）。新正式`ant/uiux_numberinput_control_icons_test.go:14,64::TestUIUXNumberInputControlIcons` 四子测custom-plus-minus/only-up-plus/only-down-minus/empty-falls-back：两侧独立变/不变、空串与默认逐字节等、墨迹>0。全部NumberInput回归与docsite覆盖PASS。`samples/input/demo.go:91,953-954`第一只演示Plus/Minus；1556截图0变化（idle按钮隐藏），无golden更新。
+- **边界**：仅SVG字符串两Option，任意ReactNode/字面controls对象/组件token handleVisible:true仍缺；Light standard实测，暗/紧凑由既有基线；旧backlog保留，goal active。静态gates全过（gofmt clean/diff-check/vet/internal check/lint0 issues；ant apidiff仅新增DownIcon/UpIcon兼容项与既有Controls，无破坏；docsite覆盖PASS）；最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 161：Slider/RangeSlider 值气泡箭头同步改用 antd 圆角16px楔形（与 Tooltip 共用圆弧几何；旧12×5三角关闭）（2026-12-27，goal round 161）
 
 - **真源/缺口**：antd 6.7.2 `slider/SliderTooltip.js:32-37`直接渲染Tooltip，`useMergedArrow`默认show=true，故Slider/RangeSlider气泡箭头应是Round160同一`roundedArrow`（size16、外弧r4、尖弧r2、arrowOffset12）；Round160只改Tooltip本体，§152.4留下Slider自有drawTri旧12×5三角边界。

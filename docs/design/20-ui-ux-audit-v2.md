@@ -4029,6 +4029,8 @@
 
 - 只新增 controls 的布尔公共形态；不实现 antd `controls={{upIcon,downIcon}}` 对象、不新增组件 token `handleVisible:true` 配置、不改变默认 auto/disabled/readonly 行为或数字框宽度90/布局。正式回归为 Light standard 360×180 同布局；暗/紧凑截图由 input-11 四张 golden 覆盖。按钮点击/悬停高度等既有回归不变。旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离场100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 仅报告 `Compatible changes: NumberInputControls: added`（ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 19.744s、samples 37.599s、gallery、docs/tutorial、tools 与 mobile 各包均 ok）。
 
+> **后续（Round162 §170）：** 本条 controls 对象图标边界已关闭：通过 `NumberInputUpIcon` / `NumberInputDownIcon` 分别覆盖默认 Up/Down（空串回落）；controls=false 仍不显示。组件 token `handleVisible:true` 配置面仍保留。
+
 ## 168. Round 160：Tooltip 箭头由12×5尖三角改为 antd 圆角楔形（16px宽、外弧4/尖弧2、三段圆弧）（2026-12-27，goal round 160）
 
 ### 168.1 对照与缺口
@@ -4072,3 +4074,27 @@
 ### 169.4 边界与收尾
 
 - 本轮只替换 Slider/RangeSlider 值气泡箭头形状/宽度与夹取边距并复用既有圆角路径；不改 Tooltip 本体、Slider marks/handles/track、值格式、位置/zoom动效、自定义 tipFormatter 或其它浮层/DOM 传感器；无新 API/签名/公共结构。旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant/ant-mobile apidiff（ant仍只报上一轮已兼容的 NumberInputControls: added，ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 25.502s、samples 59.170s、gallery 9.910s、docs/tutorial、tools 与 mobile 各包均 ok）。
+
+## 170. Round 162：NumberInput controls 自定义步进图标（NumberInputUpIcon / NumberInputDownIcon；默认 Up/Down，空串回落）（2026-12-27，goal round 162）
+
+### 170.1 对照与缺口
+
+- antd 6.7.2 `es/input-number/index.js:82-83` 在 input 模式默认 `upIcon=UpOutlined`、`downIcon=DownOutlined`；`:85-87` 当 controls 是普通对象时执行 `upIcon=mergedControls.upIcon || upIcon`、`downIcon=mergedControls.downIcon || downIcon`（只给一侧也可，空/未给一侧保持默认）。`:72-76` 仍保证 `!controls || disabled || readonly` 时 mergedControls=false，图标根本不出。对象里图标在 antd 是 ReactNode，本地图标参数统一用 ant SVG 常量字符串（同 ButtonIcon/`Icon(svg)`，如 ant.Plus/ant.Minus）。
+- Round159 只加 `NumberInputControls(bool)`，§167.4 明确将 `{{upIcon,downIcon}}` 对象图标留为边界；本轮以两个单属性兼容 Option 表达同一独立覆盖能力，关闭此边界。不是新增泛型对象参数，旧 bool 调用/默认行为不变。
+
+### 170.2 实现
+
+- `ant/control.go:70` 私有 `numUpIcon,numDownIcon string`；`:128-140` 新增
+  `NumberInputUpIcon(svg string) ControlOption` / `NumberInputDownIcon(svg string) ControlOption`，分别写对应字段；空串保持默认。godoc注明默认 ant.Up/ant.Down、只替换字形，不改 `NumberIncrease`/`NumberDecrease` 可访问名、尺寸/颜色跟随/步进。
+- `ant/input.go:1181-1186` 每个步进按钮 `glyph:=ar.icon`（默认循环的 Up/Down），仅当本方向配置非空且方向匹配时换为 `numUpIcon`/`numDownIcon`，随后仍以既有的 `Icon(glyph, IconSizeDIP(internal.Rem(t,0.55)))` 绘制；Hover/active/disabled色、高度分配200ms、点击/键盘、clamp/step/OnChange、按钮 bounds均不动。`controls=false` 本来就不构建 handlers（`:1074` 条件），传图标也会被忽略，与 antd mergedControls一致。
+
+### 170.3 验证
+
+- 临时探针 `.audit/r171-icon-probe.log`（`ant/r171_icon_probe_test.go` 已删）：360×180 Light、Column pad24、值12、hover 240ms停稳；上下按钮区域各315像素（1260 RGBA字节，bounds相同）。默认 Up/Down 的最小R=102，非白(<230)像素18/35；Plus/Minus的最小R=102，<230像素28/37。只改上时上侧28、下侧仍为默认35且像素逐字节同默认；只改下时下侧37、上侧保持默认18。初版正式测试用<200阈值对Minus得0而误报，探针确认只是抗锯齿较浅，调为<230后全部正确；图标确实绘制非空。
+- 新正式 `ant/uiux_numberinput_control_icons_test.go:64::TestUIUXNumberInputControlIcons`：`:14` snapshot 在 hover 稳定后抓上下按钮RGBA，四子测全 PASS——`custom-plus-minus`两侧都相对默认变化、`only-up-plus`只上变、`only-down-minus`只下变、`empty-falls-back`两侧与默认逐字节相同；每组合上下均有深色墨迹>0。既有 NumberInput 自动显隐/高度/焦点/点击/键盘全套通过。`go test ./tools/docsite -run '^TestSamplesCoverExportedAPI$'` PASS（已覆盖两个新导出）。
+- 示例 `samples/input/demo.go:91` 描述更新，`:943::NumberStepperDemo`第一只默认输入调用 `ant.NumberInputUpIcon(ant.Plus)` / `ant.NumberInputDownIcon(ant.Minus)`（`:953-954`），第二只仍是 Round159 `controls(false)`。`TestControlScreenshots` 1556张 PASS且0变化（idle动作列隐藏，自定义字形只在hover展开可见）；无golden更新、无截图数量变化。
+
+### 170.4 边界与收尾
+
+- 只新增两个 SVG 字符串字段的公共 Option；不支持任意 ReactNode/`ui.Element` 或 antd `controls={{...}}` 字面对象，不增加组件 token `handleVisible:true` 配置、不改 `NumberInputControls(bool)`/尺寸/布局/其它NumberInput行为或公开旧签名。逐字节验证仅 Light standard 360×180 同参数；暗/紧凑静态不变由原1556基线保证，自定义图标在该主题下仍取既有文字颜色跟随（未另逐帧）。
+- 旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 为 `Compatible changes: NumberInputControls / NumberInputDownIcon / NumberInputUpIcon added`（ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 21.643s、samples 50.386s、gallery 9.079s、docs/tutorial、tools 与 mobile 各包均 ok）。
