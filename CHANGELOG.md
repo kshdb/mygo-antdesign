@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 153：Spinner 默认指示器对齐 antd 6.7.2 四圆点 Looper（20px/9px、1.2s 旋转 + 1s alternate 相位脉冲）（2026-12-27，goal round 153）
+
+- **对照/缺口**：本地 `ant.Spinner` 原直接调 MyGo `ui.Spinner()`：17.5px 十二辐条、900ms/12格、`Draw+c.After` 重绘，不请求动画帧（探针 bounds `{91.25,24,17.5,17.5}`，Animating/FrameRequested=false，深色和396）。antd 6.7.2 Spin.Looper 默认是20px holder（紧凑15）、四角9px圆点（紧凑6.75）、scale(.75)、primary 色；整体45→405°以1.2s linear无限旋转，四点 opacity .3→1 以1s linear alternate、延迟0/.4/.8/1.2s，形态/尺寸/节奏均不同。
+- **实现**：`ant/feedback.go:1832` 新增 `spinnerIndicator(t)`（仍由 `Spinner` 调用，无API变化）：`ControlHeight(SizeLarge)/2`=20 的 RoleProgress 根用 `LivePose Rotate` + 两个 `Keyframes`（45→405,1200ms Linear,RepeatForever）；四绝对定位圆点 `item=(holder-t.Space(1)/2)/2`、Accent、Scale(.75)，`LiveOpacity` 的 Keyframes `.3→1@1s Linear RepeatForever Alternate Delay 0/.4/.8/1.2s NonMotion:true`。Tip/Center/纵向 gap12/主色字保持不变；颜色/尺寸全走主题。
+- **验证**：正式 `ant/uiux_spinner_dot_motion_test.go:128::TestUIUXSpinnerFourDotMotion`：四连通墨点面积初始40、角距约90°；最亮点质心`(1,-8)→(7,-3)→(5,5)→(-4,7)`顺时针60–75°/216ms，深色和646→591→534→478；880ms顺时针四点 darkest 423→526→629→654（延迟相位）；1216ms回到一圈位置，稳态1216↔7216逐字节相同，Animating/FrameRequested持续真。`:290::TestUIUXSpinnerFourDotReduceMotion`：旋转定格45°轴向、AABB28.284恒定，脉冲646→591→534且仍请求帧。旧 `TestFeedbackFollowsThemeAndDensity` 的 Spinner 无帧断言改为持续请求帧；`samples/animated_test.go::endlessAnimations` 与 `samples/typography/typography_test.go::infiniteMotion` 为“加载中/居中加载”两页补明确无限动效白名单（`samples/golden_test.go` 原已登记），两旧样本测试复跑PASS。完整ant/目标测试、1556 screenshot（仅feedback-14/24的8张变化，删重生成目检通过）、gallery基线、go vet/样式铁律/lint/apidiff/docsite通过；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿。临时 `ant/r162_spinner_probe_test.go` 已删，日志`.audit/r162-*`。
+- **边界**：仅默认指示器；无size/indicator/percent/spin-container新API；逐帧断言Light standard，暗/紧凑靠8张基线+目检；RM停转沿用本地NonMotion取舍。原生ui.Spinner与ant-mobile不变，旧backlog保留，goal active。
+
 ### Round 152：NumberInput 输入区随动作列收展 72↔51，Grow 测量传导替代固定槽 Pose（2026-12-27，goal round 152）
 
 - **对照/缺口**：antd handleVisible auto 隐藏动作时输入区用满可用宽，展开时让位收缩；Round150/151 因 TextInput 不随父级 flex 收缩而固定51px。探针：TextInput 直接 Width(func) 被忽略；中间 Box.Width=numWrap.Size().Width、TextInput Fill 可把 flex 变化逐帧传入。

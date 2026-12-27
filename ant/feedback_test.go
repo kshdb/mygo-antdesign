@@ -273,11 +273,13 @@ func TestFeedbackFollowsThemeAndDensity(t *testing.T) {
 		}
 		tt := ui.NewTester(view, 400, 320)
 		tt.Frame()
-		// 等待 Modal 开场动画（200ms）结束，之后不应再持续请求帧。
+		// 等待 Modal 开场动画（200ms）结束；Spinner 的四点 Looper 是
+		// 1.2s 旋转 + 1s alternate 脉冲无限动画，应持续请求帧（此前
+		// MyGo 原生十二辐条只靠 c.After 重绘，不会请求动画帧）。
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
-		if tt.FrameRequested() {
-			t.Errorf("密度 %v 下反馈控件持续请求帧", token.Density)
+		if !tt.FrameRequested() || !tt.Animating() {
+			t.Errorf("密度 %v 下 Spinner 四点循环应持续请求帧并保持 Animating", token.Density)
 		}
 	}
 }

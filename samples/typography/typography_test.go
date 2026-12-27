@@ -68,6 +68,8 @@ func TestDemoViewsRenderAllThemes(t *testing.T) {
 		"Display/时间轴待办节点":     true, // Timeline pending 的旋转加载指示
 		"Display/骨架动画":        true, // SkeletonActive 的 1.4s 无限扫光
 		"Feedback/可交互进度条":     true, // ProgressActive 的 2.4s 无限扫光
+		"Feedback/加载中":        true, // Spinner 四圆点的 1.2s 旋转 + 1s 相位脉冲
+		"Feedback/居中加载":       true, // Spinner 四圆点的 1.2s 旋转 + 1s 相位脉冲
 		"Display/锚点、瀑布流与边框流光": true, // BorderBeam 的 3s 无限旋转 conic 描边
 		"Display/渐变流光描边":      true, // BorderBeam 的 3s 无限旋转 conic 描边
 	}

@@ -3840,3 +3840,31 @@
 
 - 只补触发标题的 active opacity；上游 Dropdown.Item 的固定导航条/箭头旋转（dropdown.css:33-39）和 Dropdown 子菜单 API 未移植，本地保留受控弹层 + 任意 anchor 的简化签名，未新增或改变控件 API。纯静态 Text anchor 没有 MyGo pressed 状态，不适用；显式禁用/长按拖动其它行为未改。像素断言仅 Light standard 主色实底 Button，Dark/Compact/HighContrast、其它 anchor 类型/内容未逐像素测；.7 是上游 CSS 固定值，按样式铁律仅作用于 opacity（颜色仍全部来自主题）。
 - 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性）仍保留；整体 goal 保持 active。
+
+## 161. Round 153：Spinner 默认指示器改为 antd 6.7.2 四圆点 Looper（20px/9px，1.2s 旋转 + 1s alternate 相位脉冲）（2026-12-27，goal round 153）
+
+### 161.1 差距与 antd 依据
+
+- 本地 `ant/feedback.go::Spinner` 原直接调用 `ui.Spinner()`。MyGo 原生 `ui/indicators.go:458-503` 是 **17.5px 十二辐条**（`FontSize*1.25`、`spokes=12`、`turn=900ms`，每75ms进一格），仅 RoleProgress 与文字提示换色；动画由 `Draw` 里的 `c.After` + `Repaint()` 驱动，不向引擎请求帧。基线探针 `.audit/r162-spinner-probe-before.log`（200×120 Light、Column padding24、`ant.Spinner()`）：RoleProgress bounds `{X:91.25,Y:24,W:17.5,H:17.5}`，`Animating=false`、`FrameRequested=false`，RGB 和<740的墨像素约148–153、最深和396，t0…t160只有辐条脉冲变化。
+- antd 6.7.2 默认 Spin **不是辐条**，而是四点脉冲 Looper：`.audit/antd-6.7.2/package/es/spin/Indicator/Looper.js` 的 holder 内四个 `.ant-spin-dot-item`；`spin/style/index.js:113-187` 规定整体 `antRotate` **1.2s linear infinite**（45°→405°），每点 `antSpinMove` **1s linear infinite alternate**（opacity `.3→1`），四角延迟依次 **0/.4/.8/1.2s**，点绝对定位四角、`background: currentColor`、圆、`scale(.75)`，holder 是 `1em`、`fontSize: dotSize`。`style/index.js:234-236`：`dotSize=controlHeightLG/2`（本地标准40/2=**20**，紧凑15），点径 `(dotSize - marginXXS/2)/2`（标准 `(20-4/2)/2=9`，紧凑6.75）。既有纵向 Tip、gap 12px、主色提示文字、Center 居中保留；形态、尺寸、节奏及帧驱动全部不同，不是可接受的同义替代。
+
+### 161.2 实现
+
+- `ant/feedback.go:1832` 新增包内 `spinnerIndicator(t *ui.Theme) ui.Element`，`Spinner` 的列构造不变但以它替换原生 `ui.Spinner`。根是 `ui.Box`，`Width/Height = internal.ControlHeight(t, internal.SizeLarge)/2`（20/紧凑15），`NoShrink(true)`、`Role(ui.RoleProgress)`，`ui.LivePose(ui.AnimatedPose{Rotate: rotate})`；rotate 为 `ui.Keyframes` 的 `45°→405°`、1200ms、`ui.Linear`、`RepeatForever`。
+- 四角各一个 `ui.Box` 绝对定位圆点：`Width=Height=item=(holder - t.Space(1)/2)/2`（9/6.75），`Radius(item/2)`，`Background(style.Palette.Accent)`，静态 `Scale(.75)`，TL/TR/BR/BL 用 `Top/Left` 或 `Right/Bottom` 0 定位。透明度 `Keyframes {0:.3,1s:1, ui.Linear}`，`RepeatForever + Alternate:true + Delay 0/.4/.8/1.2s`，`NonMotion:true`，由 `ui.LiveOpacity(pulse)` 接入绘制。全部颜色/尺寸来自主题 token，无新增裸颜色/裸间距、无 API/类型变化。
+- ReduceMotion：整体旋转并未标 NonMotion，引擎让它直接到 405°（≡45°）并定格；四点的 opacity 脉冲因 NonMotion 继续播放。这是本地沿用 `BadgeStatusProcessing` §97 的可及性取舍，不是对 antd 浏览器 CSS 额外 `prefers-reduced-motion` 行为的声称。`SpinnerTip`、`SpinnerCenter` 仍按旧签名和行为工作；antd dot-holder 的300ms transform/opacity 过渡属于 percent/显隐切换态，本地没有 percent/包裹内容 API，本轮不新增该配置面。
+
+### 161.3 验证（探针日志 `.audit/r162-*`）
+
+- 旧→新探针：`.audit/r162-spinner-probe-after.log` 得 `Animating=true`、`FrameRequested=true`；20px 根在旋转中的可访问 AABB 约27.888px、四域墨色开始按相位变深（646→…→522）。`r162-spinner-detail-probe-4.log` 完整时钟：四点16ms起即为四个独立圆点，面积约40，质心半径约7.1–8.25，四角角距约78–98°；随旋转每216ms，最亮点质心相对中心 `(1,-8)→(7,-3)→(5,5)→(-4,7)`，顺时针约60–75°。`r162-spinner-rm-probe.log` 得 RM 的 AABB 恒宽28.284、四点在 `(0,-8)/(7,0)/(0,7)/(-8,0)`、深色和646→591→534且仍请求帧。
+- 正式 `ant/uiux_spinner_dot_motion_test.go:128::TestUIUXSpinnerFourDotMotion`（200×120 Light、Column padding24）：先按白底RGB和<740的8邻域连通域确认四点（不是旧辐条的散点）；初态四面积40、蓝调主色、角距/半径合格；t16/232/448/664最亮圆点质心如上行，最亮点顺时针转角50–82°、每步最深色和下降45–65（实际646→591→534→478，≈1s linear的.3→1）。t880从最亮点顺时针四点 darkest **423→526→629→654** 严格递增，证明0/.4/.8/1.2s延迟依次接力（首点<450、末点≈基线654，前两点差>60）。t1216旋转一圈后四质心与初态同角位置、bounds宽回到27.888、中心(100,34)不变，但各点透明度相位已换（456/646/439/543），不是脉冲被重置。稳态（全部延迟已开始）1216ms与间隔6000ms的7216ms **逐字节RGBA相同**（5圈旋转、各点3个脉冲周期）；`Animating/FrameRequested` 全程为真。注：从首帧16ms直接比较6016ms会有270字节差，是后三点首次 Delay 前停.3的启动瞬态，故正式闭环选已全部启动的1216→7216。
+- 正式 `ant/uiux_spinner_dot_motion_test.go:290::TestUIUXSpinnerFourDotReduceMotion`：首帧前 `SetReduceMotion(true)`；四点在上下左右轴向位置且中心固定，216ms步进位置不转、最点亮点的深色和646→591→534（每步降45–65），同时 `Animating=true`、`FrameRequested=true`，证明旋转定格但 NonMotion 脉冲继续。
+- 旧 `ant/feedback_test.go::TestFeedbackFollowsThemeAndDensity` 原在 Modal 开场结束后断言 `FrameRequested=false`（因为旧辐条不请求帧）；现改为断言四圆点无限循环应仍请求帧并保持 Animating，保留四种主题/密度的构造回归。完整 `ant` 与目标测试 PASS。
+- 旧样本收敛假设：`samples/animated_test.go::endlessAnimations` 与 `samples/typography/typography_test.go::infiniteMotion` 增录 `反馈/加载中`、`反馈/居中加载`（`Feedback/…`），原因均为 Spinner 四圆点1.2s旋转+1s相位脉冲；`samples/golden_test.go::animated` 原已收录这两页（固定时钟截图）。只登记这两页，不放宽其它示例的收敛检查；`TestAnimatedSamplesSmoke` 与 `TestDemoViewsRenderAllThemes` 复跑通过。
+- 截图：初始 `go test ./samples -run '^TestControlScreenshots$'` 只报 `feedback-14`（SpinDemo）与 `feedback-24`（SpinCenterDemo）各 light/dark×standard/compact 共 **8张**变化，其余1548张不变。验绝对路径后删8张重生成，screenshot复跑PASS仍1556张；目检亮标准、暗紧凑与居中页正常（四蓝圆点、两支Demo的主色Tip、紧凑小点）。Gallery 整页 `TestGalleryBaselines` PASS无变化。`.audit/r162-golden-before.log`、`r162-golden-regenerate.log`。
+- 静态门禁：gofmt、`git diff --check`、`go vet ./...`、`go run ./internal/check`（样式铁律）、`golangci-lint run ./...` 0 issues、ant/ant-mobile apidiff、docsite samples覆盖测试均通过；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（含更新后的 samples、samples/typography、gallery、docsite）。正式测试文件保留；临时 `ant/r162_spinner_probe_test.go` 已删除，不计入提交。
+
+### 161.4 仍保留 / 边界
+
+- 本轮仅对齐默认（未带 children/percent 的）Spin 指示器，未新增 size/indicator/percent/spin-container 自定义 API；Tip/Center/纵向12px间距/主色文字沿用原行为。逐帧像素断言是 Light standard；Dark/Compact 用8张逐示例基线＋目检覆盖，未做暗色/紧凑逐帧断言。原生 `ui.Spinner` 保持原样（ant 层未改 MyGo）；ant-mobile 的独立 SpinLoading 不属于本轮。
+- 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。

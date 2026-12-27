@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 153（goal round 153，2026-12-27 08:xx）
+
+- **关闭 Spinner 形态/动效边界**：旧 ant.Spinner 用原生 ui.Spinner 十二辐条17.5px/0.9s/c.After（Animating=false FrameRequested=false）；antd6.7.2 Spin.Looper默认四圆点：controlHeightLG/2 holder20(compact15)、点径(holder-marginXXS/2)/2=9(6.75)、scale.75/Accent、四角；整体45→405° 1.2s linear无限，四点opacity .3→1 1s linear alternate延迟0/.4/.8/1.2s。依据`.audit/antd-6.7.2/package/es/spin/{Indicator/Looper.js,style/index.js:113-187,234-236}`。
+- **实现**：`ant/feedback.go:1832::spinnerIndicator`（Spinner调用点1800起）：RoleProgress根20、NoShrink、LivePose Rotate Keyframes；四绝对定位角点 Accent/圆/Scale(.75)/LiveOpacity Keyframes（RepeatForever Alternate Delay, NonMotion）。Tip/Center/纵向gap12/主色不变；无API变化。RM旋转停在405≡45，NonMotion脉冲继续（同BadgeStatus §97取舍）。
+- **验证/基线**：旧探针`.audit/r162-spinner-probe-before.log`→新`.audit/r162-spinner-detail-probe-4.log`等：新Animating/Req真、AABB27.888、四面积40、质心半径≈7.1–8.25、角距≈90；216ms步进最亮点质心(1,-8)→(7,-3)→(5,5)→(-4,7)、深色和646→591→534→478；t880顺时针423→526→629→654；t1216归位，稳态1216↔7216 RGBA逐字节同；RM宽28.284恒定/点646→591→534仍请求帧。正式 `ant/uiux_spinner_dot_motion_test.go:128/290` 两测 PASS；旧TestFeedbackFollowsThemeAndDensity改持续帧断言；samples/animated_test endlessAnimations与samples/typography infiniteMotion增“反馈(Feedback)/加载中、居中加载”两页无限白名单（golden_test原已登记），两旧样本测试复跑PASS。完整ant PASS；screenshot仅feedback-14/24×四主题=8张变化，验路径删重生成PASS1556且其他1548不变，目检亮标准/暗紧凑/居中；gallery基线PASS。静态gates全过；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿。临时r162_spinner_probe_test.go删，日志`.audit/r162-*`。
+- **边界**：只默认Looper；无size/indicator/percent/spin-container API；逐帧Light standard，暗/紧凑靠golden+目检；原生ui.Spinner/ant-mobile不动；旧backlog（Notification600ms+200、Menu几何、ghost子树、其余RM、Tooltip100ms离场、NumberInput handleVisible、TextInput长值滚动上游等）保留，goal active；收尾commit/push核实。
+
 ### Round 152（goal round 152，2026-12-27 07:xx）
 
 - **关闭输入区扩宽边界**：Round150/151固定51px避免TextInput不随flex收缩；本轮独立探针发现直接 TextInput Width(func) 被基础宽度忽略，但中间 Box Width=numWrap.Size.Fill可逐帧传导。`ant/input.go:944` numWrap Grow1内加 fit Box（Width=numWrap.Size().Get().Width, Height contentH, Overflow Clip）包住ti Fill；numWrap保持Grow自动适应affix/AllowClear。

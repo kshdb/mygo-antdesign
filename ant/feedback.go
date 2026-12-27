@@ -1791,8 +1791,9 @@ func SpinnerTip(s string) SpinnerOption { return func(c *spinConfig) { c.tip = s
 // SpinnerCenter 在容器内居中（antd 的居中加载态）。
 func SpinnerCenter() SpinnerOption { return func(c *spinConfig) { c.center = true } }
 
-// Spinner 加载中（antd Spin）。与原生 ui.Spinner(c) 同义，按 antd 外观绘制：
-// 旋转指示器 + 可选提示文字。
+// Spinner 加载中（antd Spin）。按 antd 6.7.2 Spin.Looper 默认外观绘制：
+// 1.2s linear 旋转的四圆点脉冲指示器 + 可选提示文字；不是原生 ui.Spinner
+// 的十二辐条。
 //
 //	ant.Spinner(ant.SpinnerTip("加载中…"))
 //	ant.Spinner(ant.SpinnerCenter(), ant.SpinnerTip("正在保存"))
@@ -1814,12 +1815,61 @@ func Spinner(opts ...SpinnerOption) ui.Element {
 	}
 	col := ui.Column().Style(attrs...)
 	col.Children(func() {
-		ui.Spinner().Style(style.TextColor(style.Palette.Accent))
+		spinnerIndicator(t)
 		if cfg.tip != "" {
 			ui.Text(cfg.tip).Style(style.TextColor(style.Palette.Accent), style.FontSize(t.FontSize), style.SingleLine(true))
 		}
 	})
 	return col
+}
+
+// spinnerIndicator 是 antd 6.7.2 Spin 的默认四圆点 Looper（Indicator/Looper.js
+// 与 spin/style/index.js:124-187）：holder 为 controlHeightLG/2 见方，四个圆点
+// 径为 (holder - marginXXS/2)/2，落在四角、圆角、主色、静态 scale(.75)。
+// 整体 45°→405°、1.2s linear 无限旋转；每点 opacity .3→1 以 1s linear
+// 往复，四角延迟依次 0/.4/.8/1.2s。旋转在减少动态效果时停到同余角，
+// 透明度脉冲标记 NonMotion 仍保留（同 BadgeStatusProcessing §97 的取舍）。
+func spinnerIndicator(t *ui.Theme) ui.Element {
+	holder := internal.ControlHeight(t, internal.SizeLarge) / 2 // controlHeightLG 40/2=20；紧凑 15
+	item := (holder - t.Space(1)/2) / 2                         // (20 - marginXXS4/2)/2=9；紧凑 6.75
+	rotate := ui.Keyframes([]ui.Keyframe{
+		{At: 0, Value: 45},
+		{At: 1200 * time.Millisecond, Value: 405, Ease: ui.Linear},
+	}, ui.KeyframeOptions{Repeat: ui.RepeatForever})
+	root := ui.Box().Style(
+		style.Width(holder), style.Height(holder), style.NoShrink(true),
+		ui.LivePose(ui.AnimatedPose{Rotate: rotate}),
+	).Role(ui.RoleProgress)
+	root.Children(func() {
+		delays := []time.Duration{0, 400 * time.Millisecond, 800 * time.Millisecond, 1200 * time.Millisecond}
+		for i := range 4 {
+			pulse := ui.Keyframes([]ui.Keyframe{
+				{At: 0, Value: 0.3},
+				{At: time.Second, Value: 1, Ease: ui.Linear},
+			}, ui.KeyframeOptions{
+				Repeat: ui.RepeatForever, Alternate: true, Delay: delays[i], NonMotion: true,
+			})
+			attrs := []style.Attr{
+				style.Position(style.Absolute),
+				style.Width(item), style.Height(item), style.Radius(item / 2),
+				style.Background(style.Palette.Accent), style.Scale(0.75),
+				ui.LiveOpacity(pulse),
+			}
+			switch i {
+			case 0:
+				attrs = append(attrs, style.Top(0), style.Left(0))
+			case 1:
+				attrs = append(attrs, style.Top(0), style.Right(0))
+			case 2:
+				attrs = append(attrs, style.Right(0), style.Bottom(0))
+			default:
+				attrs = append(attrs, style.Bottom(0), style.Left(0))
+			}
+			dot := ui.Box().Style(attrs...)
+			dot.Children(func() {})
+		}
+	})
+	return root
 }
 
 // ProgressStatus 设置进度条状态（antd status）：StatusSuccess / StatusError 使用

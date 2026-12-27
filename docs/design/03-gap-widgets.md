@@ -44,7 +44,7 @@
 | Statistic | `ant.Statistic` | ant | `Text` 大字号 + 趋势色 | 低 | 前缀/后缀/精度/涨跌（红涨绿跌） |
 | Descriptions | `ant.Descriptions` | ant | `Grid` 键值成对布局 | 低 | 列数/标题/外框（简化：外框 + 内边距） |
 | Timeline（antd） | `ant.Timeline` | ant | `Column` + 圆点 + 连接线 | 中 | 节点色（蓝/绿/红/灰）、标题 + 描述 |
-| Spin | `ant.Spinner` | ant | `ui.Spinner` + 提示文字 | 低 | 可容器内居中；复用 MyGo 原生指示器 |
+| Spin | `ant.Spinner` | ant | `ui.Spinner` + 提示文字 | 低 | 可容器内居中；v2 Round153 §161 已改自绘 antd 6.7.2 四圆点 Looper（不再复用原生十二辐条） |
 | Tooltip | `ant.Tooltip` | ant | `ui.TooltipBase` 反色气泡 | 低 | 悬停 0.6s / 键盘聚焦立即显示，Esc 关闭 |
 | Popconfirm | `ant.Popconfirm` | ant | `ui.Popover` + `ButtonBase` | 中 | 触发器点击弹出，确认/取消回调 |
 | Collapse | `ant.Collapse` | ant | `ButtonBase` 头部 + 图标箭头 + 内容区 | 中 | 手风琴模式、默认展开、按 Key 记忆 |

@@ -175,7 +175,7 @@ Go API 的命名尽量贴 antd 6.7.2 的属性名，减少熟悉 antd 的使用�
 | 反馈 | Drawer | 3 | 🔧 | 规范：标题栏底线 colorBorder（antd colorSplit）、关闭按钮 24px 无悬停态、图标 0.65（antd 32px、悬停浅底、图标 colorTextTertiary）。示例 ✅（基本 / 宽度 / 表单）。API ✅ | 底线 colorSplit、关闭按钮对齐 antd |
 | 数据展示 | Tour | 2 | ✅ | 规范：引导卡片为 antd 样式（指示器、标题 / 描述、上一步 / 下一步 / 完成、跳过），遮罩高亮已有。示例 ✅（基本 / 自定义文案）。API ✅ | — |
 | 反馈 | Popconfirm | 2 | 🔧 | 规范：标题 13.3px（antd 14px/600）、描述 12.6px 0.65（antd 14px colorTextDescription）、固定宽 224（antd 最小宽 150、随内容）。示例 ✅（基本 / 自定义按钮）。API ✅ | 标题 / 描述字号与色阶、宽度随内容 |
-| 反馈 | Spin | 2 | ✅ | 规范：指示器主色、容器加载态与提示文字已有（antd Spin 的四叶指示器用 MyGo Spinner 代替，形态不同但语义一致）。示例 ✅（基本 / 容器）。API ✅ | — |
+| 反馈 | Spin | 2 | ✅ | 规范：指示器主色、容器加载态与提示文字已有（v1.0 当时用 MyGo Spinner 代替，形态不同；**v2 Round153 §161 已改为 antd 6.7.2 默认四圆点 Looper**）。示例 ✅（基本 / 容器）。API ✅ | — |
 | 数据展示 | Tooltip | 3 | 🔧 | 规范：内边距 4px 8px、圆角 4（antd 6px 8px、圆角 6）；反色底 / 反色文字已对齐。示例 ✅（基本 / 延迟 / 自定义色）。API ✅ | 内边距 6px 8px、圆角 6。📝 无箭头（MyGo 无头测试无法稳定绘制，见 docs/09） |
 | 数据展示 | Popover | 2 | 🔧 | 规范：固定宽 224（antd 最小宽 177、随内容）；标题 / 描述字号同 Popconfirm。示例 ✅（基本 / 嵌套）。API ✅ | 最小宽 177 随内容；标题 / 描述对齐 |
 | 其他 | ContextMenu | 1 | ✅ | 规范：右键菜单复用 antd 样式菜单项（悬停浅底、危险项红字）。示例 ✅。API ✅ | — |
