@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 158（goal round 158，2026-12-27 09:xx）
+
+- **关闭 Table 展开 Right 近似与错误 hover 底色**：antd6.7.2 `es/table/ExpandIcon.js:6-33` 默认输出空button，不是PlusSquare svg；`style/expand.js:47-87` 用border+::before/::after两条1px线。折叠before−180°/after0°合成+，展开before0°/after90°合成−，各`transform 300ms ease-out`。`index.js:195-196,234` halfInner=7、iconSize17、scale16/17、lineOffset3；底色colorBgContainer、边idle colorBorderSecondary；`operationUnit(style/index.js:145-165)`只让hover/focus colorLinkHover、active colorLinkActive的currentcolor变化，背景none。旧32×32 Right旋转和Round114 hover FillSecondary均偏差；docs20 §83.4/§122.4加后续注记、新§166。
+- **实现**：`ant/table.go:47,322-334` `tableExpandLines{before,after}`持久AnimateTo（折叠−180/0、展开0/90，300ms EaseOutCSS）；`:513-587`展开button逻辑17/紧凑13、scale到视觉16/12，Surface底、1px边框、radius t.Radius；hover/press/focus信号驱动两份300ms EaseCSS `AnimateColorTo`（idle线Text边BorderSecondary，hover/focus HoverLightColor，press ActiveColor）并Background/BorderColor `.Get()`绑定；两条绝对定位Box+`style.Rotate(Animated.Get)`驱动帧，未用DrawOver。Role/Label/点击/展开集/子行/API/行高列宽不变。
+- **证据**：正式`ant/uiux_table_expand_plus_minus_test.go:60::TestUIUXTableExpandArrowRotation`：边界16×16、外角白/上下边非白；权重度量idle(行1078,列1932)→9轮中间帧→(1288,262)减，反向回(712,1274)加；两向≥6帧、子行/读屏名、点击focus移出400ms仍蓝。`:199::TestUIUXTableExpandIconHoverColorTransition`：idle线{17,17,17}/边{248}/底白→首帧中间色→多帧终态线{105,177,255}/边{179,215,254}，按钮内部白底不变；移出按钮线回17（行底抗锯齿247），移出整行后逐RGB等idle；Tester.Focus经中间色到蓝。Light/Dark/Compact探针在`.audit/r167-*`（临时r167 probe已删）；Dark compact由golden覆盖。
+- **截图/边界**：1556 screenshot仅extra-38×4主题变化，验路径删重生成目检（小方框+加号，暗主题白线灰边、紧凑12×12）；其余1552不变，gallery基线PASS。`go test ./ant -count=1` PASS。正式像素形状/色补间只Light standard；暗/紧凑由探针+golden；pressed ActiveColor已实现但Tester无held-down回归；不改自定义expandIcon/全展开/Table filter fixed其它transition；旧backlog（Notification600+200、Menu、ghost、RM其它属性、Tooltip100ms、NumberInput handleVisible、TextInput长值滚动、ant-mobile其它API等）保留，goal active。静态gates全过（gofmt clean/vet/internal check/lint0 issues含S1021修复/apidiff/docsite覆盖；新两测count3稳定），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 157（goal round 157，2026-12-27 09:xx）
 
 - **补齐 ant-mobile loading动效回归，无生产变更**：上游 spin-loading css/js（0.8s linear旋转、spring percent80↔30 duration1200 reverse、r15 stroke2 square、32外框）与 dot-loading.js（三个rect x20+26i y16 8x8 rx2，SMIL values16;6;26;16;16 keyTimes0;.1;.3;.4;1 dur2s begin i*.2）核对，本地 `ant-mobile/loading.go:82 spinIndicator`/`:202 dotLoading` 参数一致；`Painter.Fill`第三参确认是圆角。此前只有构造/静态颜色尺寸/别名等价测试无逐帧周期回归。

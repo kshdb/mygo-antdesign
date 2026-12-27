@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 158：Table 展开图标改用真实空按钮方框+两线独立旋转，关闭 Right chevron 近似与错误 hover 底色（2026-12-27，goal round 158）
+
+- **真源/偏差**：antd 6.7.2 `es/table/ExpandIcon.js:6-33` 默认只渲染空 button，`style/expand.js:47-87` 用 border + ::before/::after 两条1px currentcolor线：折叠before−180°/after0°→+，展开before0°/after90°→−，各`transform 300ms ease-out`；`style/index.js:195-196,234` halfInner=7、iconSize=17、scale=16/17，lineOffset3；底色固定 colorBgContainer，描边idle colorBorderSecondary。`operationUnit` 300ms all 只让 hover/focus→colorLinkHover、active→colorLinkActive currentcolor，背景none。旧Round75用32×32 Right chevron0→90近似；Round114改的hover FillSecondary底色也不是antd行为。§83.4/§122.4加后续注记，新§166关闭。
+- **实现**：`ant/table.go:47,322-334` 每分支行持久 `tableExpandLines{before,after *ui.Animated}`（−180/0、0/90，300ms EaseOutCSS）；`:513-587` 重写展开button：标准17逻辑框scale16/17→视觉16×16、紧凑12×12，背景Surface、边框1、圆角t.Radius、描边/两线由AnimateColorTo 300ms EaseCSS（idle Text/BorderSecondary，hover/focus HoverLightColor，press ActiveColor）；绝对定位Box对应伪元素 clone，style.Rotate(Animated.Get)驱动帧。Role/Label/焦点/点击/展开语义/API/列宽行高不变。
+- **验证/截图**：新`ant/uiux_table_expand_plus_minus_test.go:60::TestUIUXTableExpandArrowRotation`（保留原名）：视觉16×16+上/下边框非白外角白；权重度量idle行1078/列1932（+）、展开逐9轮中间帧后1288/262（−）、收起回712/1274（+），两向≥6帧中间态、子行/读屏名/持久focus蓝均断言；`:199::TestUIUXTableExpandIconHoverColorTransition`：idle线17/边248/底白→首帧中间色→线终态{105,177,255}/边{179,215,254}蓝、多帧300ms、底保持白；移出按钮再退行hover后线/边精确回idle；Tester.Focus也经中间色到蓝。`go test ./ant -count=1` PASS；1556 screenshot仅extra-38×四主题变化，精确删重生成目检通过余1552不变；gallery基线PASS。临时r167探针删、日志`.audit/r167-*`。
+- **边界**：像素形状/颜色正式测只Light standard；紧凑/暗由探针与四张golden覆盖。pressed ActiveColor实现但Tester无法held-down逐帧回归；不改自定义expandIcon/表头全展开/Table filter/fixed/其它transition、行高缩进；旧backlog保留，goal active。静态gates全过（gofmt/diff-check/vet/internal check/lint0 issues含S1021修复/apidiff/docsite覆盖；新两测count3稳定）；最终全仓`go test ./... -count=1 -timeout 300s`全绿。无API变化，桌面1556仅extra-38四张更新。
+
 ### Round 157：ant-mobile SpinLoading / DotLoading 动效逐帧回归（2400ms/2000ms整周期逐字节闭环、RM静止）（2026-12-27，goal round 157）
 
 - **对账/缺口**：docs16 §12.6.1/12.7 早记 SpinLoading 0.8s旋转+1.2s呼吸、DotLoading 2s三点；本轮核上游 `.audit/antd-mobile-5.43.0/.../spin-loading.{css,js}` 与 `dot-loading.js`，参数仍一致（stroke r15/stroke2/SquareCap/percent80↔30；rect x20+26i y16 8×8 rx2，SMIL y16;6;26;16;16 keyTimes0;.1;.3;.4;1 dur2s begin i*.2）。但此前只有构造/静态尺寸颜色/别名等价测试，未验证真实周期像素。探针`.audit/r166-loading-motion-probe.log`：像素确实变但Animating/FrameRequested=false（既有RepaintAfter绘制驱动）；周期探针2400/2000ms diffBytes=0。

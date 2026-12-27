@@ -27,18 +27,27 @@ var tableColorMotion = ui.Animation{Duration: 200 * time.Millisecond, Ease: inte
 var tableSorterColorMotion = ui.Animation{Duration: 300 * time.Millisecond, Ease: internal.EaseCSS}
 
 // tableExpandArrowMotion 对齐 antd 6.7.2 table/style/expand.js:47-90：
-// 展开图标 `&::before, &::after` 声明 `transition: transform 300ms ease-out`
-// （CSS ease-out）。本库用同一枚 Right 图标近似 antd 的 +/− 方框线图标：
-// 展开时旋转 90°（朝下）、折叠 0°（朝右）。tbody 在 ui.Dynamic 中随展开集合
-// 重建，因此每行角度用 Dynamic 外的持久 ui.AnimateTo，新图标只绑定 Rotate。
+// 展开图标 `&::before, &::after` 两条方框线各自声明
+// `transition: transform 300ms ease-out`（CSS ease-out）。折叠时 before
+// 旋转-180°（水平）、after 旋转0°（竖直），合成 +；展开时 before 回到0°、
+// after 转90°，两线都水平合成 −。tbody 在 ui.Dynamic 中随展开集合重建，
+// 因此每行两线角度用 Dynamic 外的持久 ui.AnimateTo，新图标只读取角度。
 var tableExpandArrowMotion = ui.Animation{Duration: 300 * time.Millisecond, Ease: internal.EaseOutCSS}
 
 // tableExpandIconColorMotion 对齐 antd 6.7.2 table/style/expand.js:48 的
 // row-expand-icon 经 style/index.js operationUnit(token) 获得的
-// `transition: all motionDurationSlow`（300ms，缺省 CSS 默认 ease）：其
-// hover/focus/active 变色及本地展开按钮的 hover 底色（SurfaceHover）均
-// 按 Colors 300ms 补间，与箭头 transform 的 300ms ease-out 各司其职。
+// `transition: all motionDurationSlow`（300ms，缺省 CSS 默认 ease）：idle
+// 描边取 tableBorderColor（colorBorderSecondary）、方框内两线继承文本色，
+// hover/focus/active 时 currentcolor 切到 colorLinkHover/colorLinkActive，
+// 因而描边与两线同步变色。背景始终是 tableExpandIconBg（colorBgContainer），
+// operationUnit 的 hover 不改底色。与两线 transform 的 300ms ease-out 各司其职。
 var tableExpandIconColorMotion = ui.Animation{Duration: 300 * time.Millisecond, Ease: internal.EaseCSS}
+
+// tableExpandLines 是一行分支展开按钮 ::before / ::after 两条线的持久角度。
+type tableExpandLines struct {
+	before *ui.Animated
+	after  *ui.Animated
+}
 
 // tablePagerColorMotion 对齐 antd 6.7.2 pagination/style/index.js:431-434：
 // 非当前页 `.ant-pagination-item:not(.ant-pagination-item-active):hover`
@@ -284,7 +293,7 @@ func Table(columns []TableColumn, rows [][]string, opts ...TableOption) ui.Eleme
 	expandSet := cfg.expandSet
 	var expandParent, expandDepth, expandRoot []int
 	var hasChild []bool
-	var expandAngles []*ui.Animated
+	var expandLines []*tableExpandLines
 	rootCount := len(rows)
 	if cfg.expand != nil {
 		if expandSet == nil {
@@ -306,16 +315,24 @@ func Table(columns []TableColumn, rows [][]string, opts ...TableOption) ui.Eleme
 				}
 			}
 		}
-		expandAngles = make([]*ui.Animated, len(rows))
+		expandLines = make([]*tableExpandLines, len(rows))
 		for i := range rows {
 			if hasChild[i] {
 				idx := i
-				expandAngles[i] = ui.AnimateTo(func() float32 {
-					if expandSet.Has(idx) {
-						return 90
-					}
-					return 0
-				}, tableExpandArrowMotion)
+				expandLines[i] = &tableExpandLines{
+					before: ui.AnimateTo(func() float32 {
+						if expandSet.Has(idx) {
+							return 0
+						}
+						return -180
+					}, tableExpandArrowMotion),
+					after: ui.AnimateTo(func() float32 {
+						if expandSet.Has(idx) {
+							return 90
+						}
+						return 0
+					}, tableExpandArrowMotion),
+				}
 			}
 		}
 		expandDepth = make([]int, len(rows))
@@ -493,20 +510,78 @@ func Table(columns []TableColumn, rows [][]string, opts ...TableOption) ui.Eleme
 						if expanded {
 							label = loc().TableCollapse
 						}
+						// antd 6.7.2 ExpandIcon.js 只渲染空的 button，
+						// table/style/expand.js:47-90 用 border + ::before/::after
+						// 画出方框加减线。逻辑框 expandIconSize = 2*halfInner +
+						// 3*lineWidth（标准17），再用 scale(controlInteractiveSize/
+						// expandIconSize) 缩到标准16；紧凑档随本库 Spacing=3 同步缩。
+						lw := internal.LineWidth
+						interactive := t.Space(4)
+						halfInner := interactive/2 - lw
+						iconSize := halfInner*2 + lw*3
+						lineOffset := t.Space(1) - lw
+						hover := ui.NewSignal(false)
+						press := ui.NewSignal(false)
+						focus := ui.NewSignal(false)
+						inkTarget := func() style.Color {
+							if press.Get() {
+								return ActiveColor(t, t.Accent)
+							}
+							if hover.Get() || focus.Get() {
+								return HoverLightColor(t, t.Accent)
+							}
+							return style.Palette.Text
+						}
+						inkAnim := ui.AnimateColorTo(inkTarget, tableExpandIconColorMotion)
+						edgeAnim := ui.AnimateColorTo(func() style.Color {
+							if press.Get() || hover.Get() || focus.Get() {
+								return inkTarget()
+							}
+							return internal.BorderSecondary(t)
+						}, tableExpandIconColorMotion)
+						lines := expandLines[idx]
 						toggle := ui.ButtonBase().Style(
-							style.Width(t.Space(8)),
-							style.Height(t.Space(8)),
+							style.Width(iconSize),
+							style.Height(iconSize),
 							style.Padding(0),
 							style.Radius(t.Radius),
+							style.Background(style.Palette.Surface),
+							style.BorderWidth(lw),
+							style.BorderColor(func() style.Color { return edgeAnim.Get() }),
+							style.Scale(interactive/iconSize),
 							style.Align(style.Center),
 							style.Justify(style.Center),
-							style.Hover(style.Background(internal.FillSecondary(t))),
-							ui.Animate(&ui.Transition{Animation: tableExpandIconColorMotion, Colors: true}),
 						).Label(label)
-						angle := expandAngles[idx]
+						toggle.OnHover(func(in bool) { hover.Set(in) })
+						toggle.OnPress(func(down bool) { press.Set(down) })
+						toggle.OnFocus(func(in bool) { focus.Set(in) })
 						toggle.Children(func() {
-							Icon(Right, IconSizeDIP(t.Space(3)), IconColor(style.Palette.TextMuted)).Style(
-								style.Rotate(func() float32 { return angle.Get() }),
+							// antd 的 ::before / ::after 是相对 button 的绝对
+							// 定位线：背景 currentcolor；两线各自旋转300ms
+							// ease-out（style.Rotate 的绑定同时负责驱动帧）。
+							ink := func() style.Color { return inkAnim.Get() }
+							inner := iconSize - 2*lw
+							// ::before：水平线，top=halfInner、左右各让
+							// lineOffset；折叠-180°、展开0°。
+							ui.Box().Style(
+								style.Position(style.Absolute),
+								style.Left(lineOffset),
+								style.Top(halfInner),
+								style.Width(inner-2*lineOffset),
+								style.Height(lw),
+								style.Background(ink),
+								style.Rotate(func() float32 { return lines.before.Get() }),
+							)
+							// ::after：竖线，左右居中、上下各让 lineOffset；
+							// 折叠0°、展开90°。
+							ui.Box().Style(
+								style.Position(style.Absolute),
+								style.Left(halfInner),
+								style.Top(lineOffset),
+								style.Width(lw),
+								style.Height(inner-2*lineOffset),
+								style.Background(ink),
+								style.Rotate(func() float32 { return lines.after.Get() }),
 							)
 						})
 						toggle.OnClick(func() { expandSet.Toggle(idx) })

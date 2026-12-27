@@ -1987,6 +1987,8 @@
 - 只补展开/收起箭头的 300ms ease-out 旋转（用 Right chevron 旋转 90° 近似 antd 方框 +/− 双线，未复刻 `::before/::after` 两条线的独立 transform 与边框几何）；未改展开列宽/行高/缩进/子行出现时机。
 - Table filter 下拉 `all 300ms`（本库无 TableFilter API）、fixed 阴影等其余 transition 未迁；`TableExpandable + TablePageSize` 已支持。MyGo ReduceMotion 仅让 moves 直达，Colors 仍平滑（既有边界）；Steps `current` 颜色过渡已由 Round 76（§84）补齐、Upload list.js 文件图标/`picture.js:181` 图标 hover、Menu 几何、Notification 600ms/200ms 列表容器高度、MyGo ghost 退场内容子树、成功/Steps 渐变与逐控件“交互 / 精致感”等旧 backlog 不变；整体 goal 保持 active。
 
+> **后续（Round158 §166）：** Right chevron 近似已关闭：本轮按 `ExpandIcon.js`/`expand.js` 改为16×16空 button 方框 + 两条独立旋转的1px线（300ms ease-out，折叠+/展开−）；原“Right 高宽”与 hover 底色断言已重写。
+
 ## 79. Round 71：Modal 关闭按钮图标/背景 200ms 过渡（hover + active）（2026-12-26，goal round 71）
 
 ### 79.1 对照与缺口
@@ -2965,6 +2967,8 @@
 
 - 本轮只补展开按钮既有 hover 底色的 300ms Colors 过渡；不改箭头 300ms EaseOutCSS Rotate、按钮几何/命中区/先展开图标近似、焦点/点击/展开状态或 API。antd `operationUnit` 的其它属性/focus/active 边框目标不迁移；Table filter/fixed/自定义列等其它 transition 旧边界不变。
 - Notification 600ms/200ms 容器高度、Menu 几何、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal 保持 active。
+
+> **后续（Round158 §166）：** 此轮的 hover 改 `FillSecondary` 底色是本地偏离，不是 antd 行为；Round158 已改为 `operationUnit` 的 `colorLinkHover`/`colorLinkActive` currentcolor（描边+两线300ms ease）与固定 `Surface` 底色，并关闭 Right chevron 近似。
 
 ## 123. Round 115：Table 内嵌 pager 的页码/箭头按钮补齐 hover 200ms Colors 过渡（2026-12-26，goal round 115）
 
@@ -3967,3 +3971,36 @@
 
 - 完整 `ant-mobile` PASS（含新两测、旧 loading alias/颜色/尺寸/构建测试与16张 mobile golden）。本轮无生产行为改动、无公开 API/类型变更、无截图基线变化（桌面1556与移动 golden 均不变）。静态门禁（gofmt、diff-check、go vet、internal/check、golangci-lint 0 issues、ant/ant-mobile apidiff、docsite覆盖测试）全过；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿。
 - 本轮仅固化「默认 Light standard 同布局下，SpinLoading/DotLoading按整周期像素回位、中段确实变化、RM静止」这几个可观察不变量；没有断言每条弧的逐帧角度/每点y的亚像素值、Dark/Compact/HighContrast、自定义尺寸/颜色的逐帧曲线，也未改变 `Painter.RepaintAfter` 驱动架构或降低运行时帧代价。旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。
+
+## 166. Round 158：Table 展开图标改为 antd 空按钮方框 + 两线独立旋转，纠正 Right chevron 近似与错误 hover 底色（2026-12-27，goal round 158）
+
+### 166.1 对照：真实默认展开图标不是 SVG 图标
+
+- antd 6.7.2 `es/table/ExpandIcon.js:6-33` 的 `InternalExpandIcon` 只渲染空 `<button>`（`ant-table-row-expand-icon`，按状态加 `-expanded`/`-collapsed`，`aria-expanded`、展开/收起读屏名）；没有在默认分支渲染 `PlusSquareOutlined`/`MinusSquareOutlined`。bundle 里存在这些图标定义不代表 Table 默认使用。`es/table/style/expand.js:47-87` 的规则才是真图形：
+  - 空 button 先套 `operationUnit(token)`，再设宽/高 `expandIconSize`、`color: inherit`、`lineHeight`、`background: tableExpandIconBg`、`border: tableBorder`、`borderRadius`、`transform: scale(expandIconScale)`；`:focus/:hover/:active` 只把 `borderColor` 设为 `currentcolor`。
+  - `&::before, &::after` 绝对定位、`background: currentcolor`、`transition: transform 300ms ease-out`。`::before` 水平线：`top=expandIconHalfInner`、左右各让 `expandIconLineOffset`、高 `lineWidth`；`::after` 竖线：上下各让 `expandIconLineOffset`、左 `expandIconHalfInner`、宽 `lineWidth`、基础 `rotate(90deg)`。折叠态 `::before rotate(-180deg)`、`::after rotate(0deg)` 合成方框「+」；展开态 before 0°、after 90° 两线都水平合成「−」。
+- `es/table/style/index.js:195-196,234`：`expandIconHalfInner = controlInteractiveSize/2 - lineWidth`（标准8-1=7）；`expandIconSize = 2*halfInner + lineWidth*3`（17）；`expandIconScale = controlInteractiveSize/expandIconSize`（16/17，视觉16×16）；`:26` 的 lineOffset 为 `paddingXXS-lineWidth`（4-1=3）。`expandIconBg: colorBgContainer`（`:225`，Surface）；`borderColor: colorBorderSecondary`（`:213`）→`tableBorderColor`（`:286`）。
+- `es/style/index.js:145-165` 的 `operationUnit`：`transition: all motionDurationSlow`（300ms CSS 默认 ease），hover/focus `colorLinkHover`、active `colorLinkActive`，背景是 `none`。被 expand 的 base `color: inherit` 覆盖 idle 文本色，但 hover/focus/active 伪类保持；因此三态是“描边+两线一起由 currentcolor 变色”，**不改背景**。
+- 本轮前本地偏差：Round75/§83 用32×32按钮上12px `Right` chevron 旋转0°→90°近似（无方框、无两条独立线）；Round114/§122 又把 hover 改成 `FillSecondary` 底色。两者都已在 §83.4/§122.4 加注关闭；本轮以真源替换，不改历史记录。
+
+### 166.2 实现
+
+- `ant/table.go:47` 新增私有 `tableExpandLines{before, after *ui.Animated}`；`:322-334` 在 `ui.Dynamic` 外为每个分支行预建持久 `AnimateTo`：before 折叠−180°/展开0°，after 折叠0°/展开90°，都走既有 `tableExpandArrowMotion`（`:35` 300ms `EaseOutCSS`）。tbody 随展开集合重建后仍读同一对 Animated，不丢补间。
+- `ant/table.go:513-587`：用 `lw=internal.LineWidth`、`interactive=t.Space(4)` 算 `halfInner=interactive/2-lw`、`iconSize=halfInner*2+lw*3`、`lineOffset=t.Space(1)-lw`。ButtonBase 逻辑宽高 `iconSize`、padding0、圆角 `t.Radius`、`Background(Surface)`、`BorderWidth(lw)`、`BorderColor(edgeAnim.Get())`、整体 `Scale(interactive/iconSize)`；标准逻辑17→视觉16，紧凑12逻辑→视觉12；Role/Label/焦点/点击/`expandSet.Toggle` 语义不变，命中 bounds 随视觉变16（紧凑12），与 antd 的缩放盒一致。无 API/行高/列宽/缩进/子行出现时机变更。
+- 颜色：新增 hover/press/focus 信号（OnHover/OnPress/OnFocus），两份300ms `EaseCSS` 的 `AnimateColorTo`。线目标 `inkTarget`：press→`ActiveColor(t, t.Accent)`（colorLinkActive），hover或focus→`HoverLightColor(t, t.Accent)`（colorLinkHover），否则 `style.Palette.Text`；描边 idle→`internal.BorderSecondary(t)`，三态→同一个 `inkTarget()`。两线 `Background(inkAnim.Get())`、描边 `edgeAnim.Get()`，border 与两线同步补间；按钮底色固定 `Surface`，无 hover 底色。
+- 两条线是 button 的真实绝对定位子 `ui.Box`（对应 ::before/::after）：before `Left(lineOffset),Top(halfInner),Width(inner-2*lineOffset),Height(lw)`；after `Left(halfInner),Top(lineOffset),Width(lw),Height(inner-2*lineOffset)`，其中 `inner=iconSize-2*lw`。各挂 `style.Rotate(func(){lines.before/after.Get()})`：与 CSS 一样绕线自身中心旋转，且该样式绑定让 MyGo 的 `Animated` 持续请求帧（DrawOver 里直接读 `Animated.Get` 不会驱动样式帧，最终实现未用 DrawOver）。两线1px、底色 currentcolor，原生 border 画方框。
+
+### 166.3 验证、像素证据与截图
+
+- 临时探针（已删，日志 `.audit/r167-expand-weights-probe.log` 等）：旧实现按钮 bounds `{X:17,Y:77.71631,W:32,H:32}`，内区深色仅 `5×8/8×7` 的 Right 竖向 chevron。新实现标准 Light/Dark bounds均16×16、Light compact 12×12；idle RGB：Light 线`{17,17,17}`/边`{248,248,248}`/底`{255,255,255}`，Dark 线`{235,235,235}`/边`{33,33,33}`/底`{20,20,20}`，紧凑 Light 线17/边248/底255。
+- 新正式 `ant/uiux_table_expand_plus_minus_test.go:60::TestUIUXTableExpandArrowRotation`（保留原名，文件从旧 arrow_motion 改为 plus_minus）：600×320 Light standard、Column padding16、1父2子。断言视觉16×16、上下边框非白/外角白/内部白；内缩3px按`255-R`权重：idle 行1078/列1932（列>行=方框「+」）。点击「展开行」FrameRequested真，逐`Advance(16ms)`共9轮，样本含 `(455,742)`→`(420,1260)`→`(451,682)`→`(519,402)`→`(698,339)`→`(822,281)`→`(1056,258)`→终态`(1288,262)`，中间帧既非+/−且≥6帧，终态行>列=「−」，子行出现、读屏名变「收起行」。点击后焦点/hover使中心线为链接蓝；鼠标移出仍聚焦，400ms后保持蓝。点击「收起行」逐帧回程，终态`(712,1274)`列>行回「+」，子行隐藏、多帧中间态，反向断言完整。
+- 新正式 `:199::TestUIUXTableExpandIconHoverColorTransition`：idle 线`{17,17,17}`、描边中性、底白；移入按钮后 FrameRequested/Animating真，首帧线`{27,35,44}`已非硬切，随后`{57,90,127}`→`{98,164,235}`→终态`{105,177,255}`，描边`{248}`→`{241,244,249}`→`{217,233,251}`→`{185,218,254}`→终态`{179,215,254}`（抗锯齿后的链接蓝），多帧中间色存在；按钮内部 `(x+4,y+4)` 全程 Surface 白（不再 FillSecondary）。移出按钮仍在行内时线精确回`{17}`、描边非蓝（行 hover 底下抗锯齿为247）；指针移出整行退掉行 hover 后线/边逐RGB精确等 idle。`Tester.Focus` 发起300ms至链接蓝并经过中间色，验证 `:focus` 路径。临时探针 `ant/r167_expand_geom_probe_test.go` 已删、日志/前后图 `.audit/r167-*`（ignored）。
+- 截图：1556 张 `TestControlScreenshots` 中仅 `extra-38` 四主题（Light/Dark × standard/compact）变化，确认绝对路径后删旧并重生成，尺寸依次 Light-std 6077→6460、Dark-std 6190→6633、Light-compact 5662→6005、Dark-compact 5742→6140 字节；目检四图为浅灰圆角方框+深色「+」，原 `>` 消失，Dark为深底白线灰边、紧凑缩小；余1552张不变。`go test ./ant -count=1`、`TestControlScreenshots` 重跑、`go test ./gallery -run '^TestGalleryBaselines$'`均 PASS（Gallery页面基线不变）。
+
+### 166.4 验证收尾与仍保留边界
+
+- 静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`（样式铁律）、`golangci-lint run ./...`（0 issues；首轮提示的 S1021 `var toggle` 已合并声明修复）、ant/ant-mobile apidiff、`go test ./tools/docsite -run '^TestSamplesCoverExportedAPI$'`。新正式两测 `-count=3` 稳定 PASS；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（含 ant、samples、gallery、docs/tutorial、tools 与 mobile 各包）。无 API/公开签名变化，无除上述四张之外截图变化。
+- 新一轮正式像素形状/颜色回归固定默认 Light standard 同布局；Light compact、Dark standard/compact 由临时探针与四张新 golden 目检覆盖，不逐像素断言每个主题。`pressed→ActiveColor` 的信号与目标色已实现，但 `Tester.Press` 只有一次性 press+release，无 held-down 中间帧正式回归；focus 已测（Tester.Focus 及点击移出持久蓝）。
+- 本轮不改 antd 自定义 `expandIcon` 渲染、表头展开全部行、Table filter/fixed/其它 transition、行高/列宽/缩进或展开子行出现动画；不改 MyGo ReduceMotion 边界（moves直达、Colors仍平滑）。旧 backlog（Notification content 容器600+200ms、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput无 handleVisible配置面、TextInput长值编辑横向滚动仍MyGo上游、ant-mobile未移植API等）继续保留；整体 goal 保持 active。
+
+*** End of File
