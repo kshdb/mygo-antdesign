@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Round 164：NumberInput 补齐 antd 组件 token handleVisible=true（NumberInputHandleVisible() 动作列常显）（2026-12-27，goal round 164）
+
+- **真源/缺口**：antd 6.7.2 `input-number/style/token.js:4,17-18` `handleVisible ?? 'auto'`；仅true时handleOpacity1、handleVisibleWidth=handleWidth=controlHeightSM-lineWidth×2=22；`style/token.d.ts:24`类型只有`'auto'|true`。`style/index.js:171-200`初始宽/透明度取token，hover/focus到22/1；`:210-213`disabled/readonly隐藏。本地默认auto已实现但无true入口，§167/§170保留组件token handleVisible配置面。
+- **实现**：`ant/control.go:68-70`私有`numHandleVisible`；`:131-138`兼容新增无参`NumberInputHandleVisible() ControlOption`（默认关→无参；antd无false值）置true。`ant/input.go:1089`条件改为`cfg.numHandleVisible || actionsHover.Get()`，复用同宽槽/Opacity1，故初始即最终态无展开动画帧；GroupFocusWithin/200ms/颜色高度按压/Disabled/ReadOnly/controls=false排除全不变。不新增Theme组件token API，以ControlOption等效提供。
+- **验证**：正式`ant/uiux_numberinput_handle_visible_test.go:21::TestUIUXNumberInputHandleVisibleOption`五子测（Light standard360×180，初值3）：默认auto保持72→51→72/动作0；常显初始51/按钮bounds宽21右锚x92/非全白图标/静态无帧，悬停移出聚焦均保持，键盘↑3→4、点击4→5；controls=false及disabled/readonly+常显仍恒66且无按钮。完整`go test ./ant`PASS；docsite覆盖PASS。
+- **示例/截图**：`samples/input/demo.go:91`描述更新、:955第一只NumberInput同时传HandleVisible与Plus/Minus图标，第二只仍controls(false)。`TestControlScreenshots`仅input-11四套变化，核对后删重生成PASS：light-std4058→4237B、dark-std4039→4281B、light-compact3973→4084B、dark-compact3807→3867B；其余1552不变、总数1556；目检四张常显图标/数字/边框/间距正常。
+- **边界**：只提供auto(默认)与true(常显)语义，无`handleVisible=false`；无组件级Theme token API；默认auto与既有动效/布局不变，其他控件无改；逐帧像素仅Light standard，Dark/Compact只静态基线四张；旧backlog保留（NumberInput handleVisible配置面关闭），goal active。静态gates全过（gofmt clean/diff-check/vet/internal check/lint0 issues/apidiff兼容新增NumberInputHandleVisible: added+既有3项/docsite覆盖），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 163：Popover / Popconfirm 补齐 antd 默认圆角16px楔形箭头（共享 drawPanelArrow；面板同色1px外轮廓适配）（2026-12-27，goal round 163）
 
 - **真源/缺口**：antd 6.7.2 `es/popover/index.js:11,32,41,51,82-84` 经 Tooltip 渲染、`useMergedArrow(popoverArrow, contextArrow)`默认 true；`es/popover/style/index.js:44`根`filter: dropShadowPopover`、`:51`箭头背景colorBgElevated、`:84-85`getArrowStyle arrowShadow:false；`es/popconfirm/index.js:11,28,41,47,96`同样默认arrow true。本地`internal.PopupPanel`只有矩形shadow/1px t.Border，Popover/Popconfirm原先未挂箭头。

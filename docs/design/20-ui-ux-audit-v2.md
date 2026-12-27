@@ -4033,6 +4033,8 @@
 
 > **后续（Round162 §170）：** 本条 controls 对象图标边界已关闭：通过 `NumberInputUpIcon` / `NumberInputDownIcon` 分别覆盖默认 Up/Down（空串回落）；controls=false 仍不显示。组件 token `handleVisible:true` 配置面仍保留。
 
+> **后续（Round164 §172）：** `handleVisible:true` 的常显行为现已通过无参 `ControlOption` `NumberInputHandleVisible()` 提供（不新增组件级 Theme token API）；默认 auto、controls=false 与 disabled/readonly 的隐藏规则不变。
+
 ## 168. Round 160：Tooltip 箭头由12×5尖三角改为 antd 圆角楔形（16px宽、外弧4/尖弧2、三段圆弧）（2026-12-27，goal round 160）
 
 ### 168.1 对照与缺口
@@ -4101,6 +4103,8 @@
 - 只新增两个 SVG 字符串字段的公共 Option；不支持任意 ReactNode/`ui.Element` 或 antd `controls={{...}}` 字面对象，不增加组件 token `handleVisible:true` 配置、不改 `NumberInputControls(bool)`/尺寸/布局/其它NumberInput行为或公开旧签名。逐字节验证仅 Light standard 360×180 同参数；暗/紧凑静态不变由原1556基线保证，自定义图标在该主题下仍取既有文字颜色跟随（未另逐帧）。
 - 旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 为 `Compatible changes: NumberInputControls / NumberInputDownIcon / NumberInputUpIcon added`（ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 21.643s、samples 50.386s、gallery 9.079s、docs/tutorial、tools 与 mobile 各包均 ok）。
 
+> **后续（Round164 §172）：** 本条“不增加组件 token handleVisible:true 配置”在本轮以冲突项关闭：本地不新增组件级 Theme token API，而新增等价的无参 ControlOption `NumberInputHandleVisible()` 提供常显行为；默认 auto、controls=false 与 disabled/readonly 规则不变。
+
 ## 171. Round 163：Popover / Popconfirm 补齐 antd 默认圆角16px楔形箭头（共享 drawPanelArrow；面板同色1px外轮廓适配）（2026-12-27，goal round 163）
 
 ### 171.1 对照与缺口
@@ -4128,3 +4132,34 @@
 
 - 本轮只补默认 Popover/Popconfirm 的本体箭头：不增加自定义箭头内容、关闭箭头/自定义偏移的 API，不改 Trigger、点击外部/Esc、自动 flip/夹取、Panel 的 padding/radius/zoom、标题与按钮布局；不改变 Tooltip/Slider/RangeSlider 的既有箭头、外观或动效；无新导出 API/公共签名/结构变化。
 - 不实现 antd Popover 根的多层 `dropShadowPopover`/箭头路径模糊 filter，本地以面板同色 `t.Border` 1px 开放外轮廓作可辨性近似（并非antd原样阴影）；不实现 DOM 传感器、自适应边距/箭头偏移变量或新 tipFormatter；Dropdown/Select 等其它浮层箭头和旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 仅既有兼容项 `NumberInputControls / NumberInputDownIcon / NumberInputUpIcon added`（本轮无新导出，ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 31.444s、samples 97.208s、gallery 14.545s、docs/tutorial 146.448s、tools 与 mobile 各包均 ok）。
+
+## 172. Round 164：NumberInput 补齐 antd 组件 token handleVisible=true（NumberInputHandleVisible() 动作列常显）（2026-12-27，goal round 164）
+
+### 172.1 对照与缺口
+
+- antd 6.7.2 `input-number/style/token.js:4`：`handleVisible = token.handleVisible ?? 'auto'`；`:17-18`：`handleOpacity = handleVisible === true ? 1 : 0`、`handleVisibleWidth = handleVisible === true ? handleWidth : 0`，而 `handleWidth = controlHeightSM - lineWidth*2 = 24px - 2px = 22px`。`style/token.d.ts:24` 的类型只有 `'auto' | true`（没有 false，“默认 auto，true 时始终显示操作按钮”）。
+- `input-number/style/index.js:171-200`：input 模式 `.actions` 初始 `width: handleVisibleWidth; opacity: handleOpacity`，`:197-200` 的 `&:hover .actions, &-focused .actions` 把宽/不透明度推到 `handleWidth/1`；`:210-213` disabled/readonly 下 `display:none`。因此 `true` 时动作列从初始即为 `handleWidth=22 / opacity1`，不会先隐藏再 hover 展开；auto 时才走 0/0→22/1 的200ms展开。
+- 本地默认 auto（Round150 §158、Round152 §160）已是隐藏0→悬停/聚焦展开22；`NumberInputControls(false)` 与 Disabled/InputReadOnly 也已有隐藏路径。缺少的是调用方选择 antd `handleVisible:true` 的等价入口，之前 §167/§170 都将其登记为组件 token 配置面边界。
+
+### 172.2 实现
+
+- `ant/control.go:68-70` 增加私有 `numHandleVisible bool`；`:131-138` 兼容新增无参 `NumberInputHandleVisible() ControlOption`，将 `numHandleVisible` 置 true。它没有布尔参数：按本地 Option 约定“默认关→无参 `Xxx()`”，也与 antd token 只支持 `auto|true` 的类型一致；`false` 不在 antd 配置面，因此未造出语义含糊的 `HandleVisible(false)`。
+- `ant/input.go:1089` 将动作列基础可见条件从 `actionsHover.Get()` 改为 `cfg.numHandleVisible || actionsHover.Get()`；满足时沿用同一 `s.Width(handlerW)`（`t.Space(5.5)=22` 槽位）与 `s.Opacity(1)`，所以 token=true 时初始静态即为最终展开态，不触发展开动画帧。`s.GroupFocusWithin(...)`、200ms `numberInputActionsMotion`、200ms linear 图标颜色/高度、Pressed 背景、disabled/readonly/controls=false 的外层排除条件全部不变。`input.go:827-833,1070-1076` godoc/注释更新说明 auto、true 与隐藏优先级。
+- **取舍**：本地仍不新增组件级 Theme token API（`AntToken` 没有 per-component token 表面）；该行为通过等效的控制选项提供，不冒充 antd 的 ConfigProvider `components.InputNumber.handleVisible` 配置。默认不传时行为与 Round163 完全一致。常显时标准档输入区从初始51px、槽位宽22（按钮可访问 bounds 宽21、x92..113），不新增布局尺寸类别。
+- 示例 `samples/input/demo.go:91` 描述更新；`NumberStepperDemo` 的第一只 NumberInput 同时传既有 `NumberInputUpIcon(ant.Plus)` / `NumberInputDownIcon(ant.Minus)` 与新增 `NumberInputHandleVisible()`（`:955`），使默认静态示例即展示常显自定义步进图标；第二只仍 `NumberInputControls(false)`。
+
+### 172.3 证据与验证
+
+- 正式回归 `ant/uiux_numberinput_handle_visible_test.go:21::TestUIUXNumberInputHandleVisibleOption`，Light standard 360×180、Column padding24、NumberRange(0,10)/NumberStep(1)/AriaLabel("数量")、初值3；全部子测 PASS（`.audit/r173-handle-visible-formal.log`）：
+  - `default-auto-unchanged`：不传选项初始输入区宽72、inc/dec bounds 宽0、无动画请求；悬停240ms停稳→输入51/动作列按钮bounds宽21右锚x92；移出→恢复72/0，证明默认 auto 未被改变。
+  - `always-visible`：选择后初始输入即51、inc/dec 可用 bounds 宽21、x92、图标墨迹均非全白（minRGBSum<765）、`Animating/FrameRequested=false`（token为静态常显，无展开入场）；悬停停稳仍51/21/x92；移出后仍51/21/x92且两图标仍可见；输入区聚焦（指针在外）后仍保持；键盘↑3→4；指针移至增加按钮并点击后4→5。悬停/聚焦/按压的颜色与高度动效由既有 NumberInput 回归继续覆盖。
+  - `controls-false-wins`：同时传 `NumberInputHandleVisible()` 与 `NumberInputControls(false)` 初始输入区66、无 inc/dec 无障碍按钮，悬停后仍66/无按钮。
+  - `disabled-readonly-win/disabled` 与 `.../readonly`：同时传常显后输入区恒66、无 inc/dec 按钮，悬停后仍不出现。
+- 完整 `go test ./ant -count=1 -timeout 300s` PASS（`.audit/r173-ant-all.log`，24.535s）。docsite `TestSamplesCoverExportedAPI` PASS（`.audit/r173-docsite-coverage.log`），确认示例引用覆盖新导出。
+- 截图回归：`TestControlScreenshots` 首跑只失败 `input-11` 四套（Light/Dark × standard/compact，`.audit/r173-control-before.log`）；核对绝对路径删除后重生成 PASS（`.audit/r173-control-after.log`，56.689s）。新旧尺寸：light-standard 4058→4237B、dark-standard 4039→4281B、light-compact 3973→4084B、dark-compact 3807→3867B；其余1552张不变、总数仍1556。
+- 目检四张新 `input-11-*`：第一只输入初值3现在静止即显示右侧常显的 Plus/Minus 自定义图标（上下两个小图标，分隔线与外框完整，数值3未被遮挡）；第二只初值7的 controls=false 输入仍无按钮，两只外框宽高/间距与原来一致。暗色/紧凑下图标颜色、边框与布局同样正常。
+
+### 172.4 边界与收尾
+
+- 本轮只新增 `NumberInputHandleVisible()` 无参兼容 Option 并让该 true 分支初始常显；不提供 `handleVisible=false`（antd类型无此值；隐藏由 `NumberInputControls(false)` / Disabled / InputReadOnly 既有路径负责），不新增组件级 Theme token 配置 API，不改 `NumberInputControls(bool)`/UpIcon/DownIcon 的签名或语义，不改默认 auto 的72↔51收展/200ms/颜色/高度/按压/步进/键盘/输入宽度常量或其它控件。
+- 逐帧尺寸/像素断言为 Light standard 360×180 同布局；Dark/Compact 由 `input-11` 四张新基线目检覆盖其静态常显外观，未另做暗/紧凑逐帧像素测量。旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、TextInput长值滚动、ant-mobile未移植API等）保留，其中 NumberInput handleVisible 配置面已关闭；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 仅报兼容新增 `NumberInputHandleVisible: added` 及既有3项兼容项（`NumberInputControls / NumberInputDownIcon / NumberInputUpIcon added`）、ant-mobile无变化、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 35.363s、samples 83.382s、gallery 11.003s、docs/tutorial 147.120s、tools 与 mobile 各包均 ok）。

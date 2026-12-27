@@ -824,10 +824,11 @@ var numberInputActionsMotion = ui.Animation{Duration: 200 * time.Millisecond, Ea
 // 生效范围同 TextInput（Size / Disabled / OnChange / OnSubmit / Placeholder /
 // AllowClear / AriaLabel / Invalid 与 Warning 可用；Loading / OnClick
 // 暂不支持）：
-// enabled 且 controls 未关闭时遵循 antd handleVisible="auto"：动作列默认隐藏，
-// 悬停输入框或其中任一控件聚焦时200ms展开；禁用 / 只读 / controls=false
-// （NumberInputControls(false)）不渲染动作列，输入区用完整可用宽（默认隐藏时
-// 用满、展开时让位）。controls=false 只隐藏按钮，键盘 ↑/↓ 步进仍生效。步进按钮有
+// enabled 且 controls 未关闭时默认遵循 antd handleVisible="auto"：动作列默认
+// 隐藏，悬停输入框或其中任一控件聚焦时200ms展开。NumberInputHandleVisible() 对应
+// 组件 token handleVisible=true，动作列从初始即宽22/不透明1、输入区初始让位；
+// 禁用 / 只读 / controls=false（NumberInputControls(false)）仍不渲染动作列，输入区
+// 用完整可用宽。controls=false 只隐藏按钮，键盘 ↑/↓ 步进仍生效。步进按钮有
 // NumberIncrease / NumberDecrease 朗读名，可 Tab 聚焦、Enter 步进。
 // NumberInputUpIcon / NumberInputDownIcon 可分别替换两个步进字形（antd
 // controls={{upIcon,downIcon}}）；空串或未传保持默认 Up/Down。
@@ -1068,8 +1069,10 @@ func NumberInput(value *ui.Signal[float64], opts ...ControlOption) ui.Element {
 		}
 
 		// antd 6.7.2 handleVisible="auto"：动作列初始 width=0、opacity=0，
-		// 悬停输入框或组内聚焦后展开为 handleWidth=22px、opacity=1；禁用 /
-		// 只读时不渲染。按钮保留 Tab 可访问，焦点进入输入框即展开，视觉隐藏
+		// 悬停输入框或组内聚焦后展开为 handleWidth=22px、opacity=1；
+		// NumberInputHandleVisible() 对应 token handleVisible=true，初始即取
+		// handleVisibleWidth=22/opacity=1。禁用 / 只读时不渲染。按钮保留 Tab
+		// 可访问，焦点进入输入框即展开（auto），视觉隐藏
 		// 不等于从可访问树移除。列直接参与 Row 布局：width增长时numWrap的
 		// Grow自动收缩，右缘因 Row 总宽不变而固定、左缘向左；离开反向恢复。
 		// 这与 antd .actions 的 absolute 右锚定同向，无需额外 Pose。
@@ -1083,7 +1086,7 @@ func NumberInput(value *ui.Signal[float64], opts ...ControlOption) ui.Element {
 				// 200ms EaseCSS 的 `.actions` all transition：Width + Opacity。
 				// hover 用与边框共用的即时 OnHover 信号，和边框同帧起跑；
 				// GroupHover 会晚一帧，208ms 边界检查会出现滞后。
-				s.When(func() bool { return actionsHover.Get() },
+				s.When(func() bool { return cfg.numHandleVisible || actionsHover.Get() },
 					s.Width(handlerW), s.Opacity(1)),
 				s.GroupFocusWithin(s.Width(handlerW), s.Opacity(1)),
 				ui.Animate(&ui.Transition{

@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 164（goal round 164，2026-12-27 10:xx）
+
+- **已实现**：NumberInput 补齐 antd 组件 token `handleVisible:true` 的常显语义。真源`es/input-number/style/token.js:4,17-18`（auto: opacity0/width0；true: opacity1/handleVisibleWidth=handleWidth=22）；`style/token.d.ts:24`只允许`'auto'|true`；`style/index.js:171-200,210-213`。`ant/control.go:68-70`私有`numHandleVisible`，`:131-138`兼容新增无参`NumberInputHandleVisible() ControlOption`（默认关→无参）。`ant/input.go:1089`改为`cfg.numHandleVisible || actionsHover.Get()`复用同槽宽/Opacity1，初始即最终态无展开动画；其它动效及Disabled/ReadOnly/controls=false排除不变。本地不新增组件Theme token API。
+- **验证**：正式`ant/uiux_numberinput_handle_visible_test.go:21::TestUIUXNumberInputHandleVisibleOption`五子测（Light standard360×180）：默认auto 72→51→72/动作0；常显初始51/按钮bounds宽21右锚x92/非全白图标/无展开帧，hover/移出/focus保持，↑3→4、点击4→5；controls=false及disabled/readonly+常显恒66无按钮。完整`go test ./ant`PASS，docsite覆盖PASS。
+- **示例/截图**：samples/input/demo.go:91描述更新、:955第一只NumberStepperDemo输入加HandleVisible（已有Plus/Minus）；第二只controls(false)不变。仅input-11四套golden变化并重生成PASS（4058→4237、4039→4281、3973→4084、3807→3867B），其余1552不变、总1556；四张目检常显图标/数字完整。
+- **收尾**：docs/20新增§172并对§167.4、§170.4加后续注记；逐帧仅Light standard，Dark/Compact静态四张目检；旧backlog保留（handleVisible配置面关闭），goal active。静态gates全过（gofmt clean/diff-check/vet/internal check/lint0 issues/apidiff兼容新增NumberInputHandleVisible: added+既有3项/docsite覆盖），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 163（goal round 163，2026-12-27 10:xx）
 
 - **已实现**：Popover / Popconfirm 默认面板补 antd 圆角16px楔形箭头。antd 6.7.2 Popover（`es/popover/index.js:11,51,82-84`）经 Tooltip、`useMergedArrow`默认true；Popconfirm（`es/popconfirm/index.js:11,47,96`）亦同。`ant/overlay.go:104`抽出共享私有`drawPanelArrow(p,panel,anchor,r,bg,border)`，Tooltip改调传`style.Transparent`（:90-91）不改变深色无描边；Popconfirm(:331-333)/Popover(:429-431)在`internal.PopupPanel`后DrawOver，填BgElevated、`t.Border`1px描开放外轮廓（:146 outline不含基线，:173填充Close）。四向按AttachedPlacement+rotation、offset12/top1/clampF，不占布局。

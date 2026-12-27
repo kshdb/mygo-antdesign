@@ -65,6 +65,9 @@ type controlConfig struct {
 	step     float64
 	// numControlsOff 关闭 NumberInput 的步进列（antd controls=false）。
 	numControlsOff bool
+	// numHandleVisible 让 NumberInput 动作列常显（antd InputNumber 组件 token
+	// handleVisible=true）；false 保持默认 auto（静止隐藏、hover/focus 展开）。
+	numHandleVisible bool
 	// numUpIcon / numDownIcon 替换 NumberInput 上下步进按钮的 SVG 字形
 	// （antd controls={{upIcon,downIcon}}）；空串保持默认 Up/Down。
 	numUpIcon, numDownIcon string
@@ -123,6 +126,15 @@ func NumberStep(step float64) ControlOption {
 // NumberInputUpIcon / NumberInputDownIcon 两个可选图标；空串保持默认。
 func NumberInputControls(b bool) ControlOption {
 	return func(c *controlConfig) { c.numControlsOff = !b }
+}
+
+// NumberInputHandleVisible 让 NumberInput 的上下步进列常显（对应 antd
+// InputNumber 组件 token handleVisible=true）。不传时沿用 antd 默认 auto：
+// 静止时动作列宽0/透明，悬停或聚焦后200ms展开。常显时输入区从一开始就让位
+// （标准档51px），悬停/聚焦、按压、禁用与颜色动效不变；NumberInputControls(false)
+// 或 Disabled/只读仍不渲染步进列。
+func NumberInputHandleVisible() ControlOption {
+	return func(c *controlConfig) { c.numHandleVisible = true }
 }
 
 // NumberInputUpIcon 自定义 NumberInput 右侧「增加」步进按钮的 SVG 图标（antd
