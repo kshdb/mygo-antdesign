@@ -3945,3 +3945,25 @@
 
 - 本轮只纠正旧 `Loading` 别名的目标控件、相关注释/文档，并加等价回归；不改 SpinLoading/DotLoading 的绘制、动画、颜色/尺寸 token、任何其它 ant-mobile 导出或示例元数据。`Loading` 被按上游标为 Deprecated 但保留为导出兼容入口；原先把它当环弧用的调用方需改用 `SpinLoading`（这是上游本来就如此）。未给 DotLoading 加 RoleProgress、没有新增自定义别名/延迟/加载内容 API。
 - 本轮逐字节/动态像素断言在本地标准Light、同布局同参数下；Dark/Compact、不同 DPI/尺寸的非默认组合仍由既有移动 golden/目检覆盖，本轮未另写。旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。
+
+## 165. Round 157：ant-mobile SpinLoading / DotLoading 动效逐帧回归（2400ms / 2000ms整周期逐字节闭环；ReduceMotion静止）（2026-12-27，goal round 157）
+
+### 165.1 对账与测试缺口
+
+- docs/16 §12.6.1/§12.7 已记录 `SpinLoading` 补0.8s匀速旋转 + dashoffset 80↔30/1.2s + square端点，`DotLoading` 2s三点跳动复核一致；本轮对照上游源码确认实现参数没有新偏差：
+  - `.audit/antd-mobile-5.43.0/package/es/components/spin-loading/spin-loading.css`：`.adm-spin-loading-svg` `animation: adm-spin-loading-rotate 0.8s infinite linear`（0→360°）、外框32×32；`spin-loading.js`：circle r15/strokeWidth2/strokeLinecap square，`useSpring({from:{percent:80},to:{percent:30},loop:{reverse:true},config:{duration:1200}})`，`strokeDashoffset: percent`。本地 `ant-mobile/loading.go:82::spinIndicator` 的 `now%800` 旋转、`now%2400` 三角呼吸、30↔80 dashoffset、r15、stroke=size*2/32、SquareCap 与之一致；`Painter.Fill` 的第三参已核实是圆角半径。
+  - `dot-loading.js`：`svg height=1em viewBox='0 0 100 40'`，三个 rect x20/46/72 y16 宽高8 rx2，`<animate attributeName=y dur=2s begin=i*.2s repeatCount=indefinite values='16;6;26;16;16' keyTimes='0;.1;.3;.4;1'>`。本地 `ant-mobile/loading.go:202::dotLoading` 的 y关键段/相位取模/`2*1em/40`缩放/`rect.radius2`与之一致（`mathFloor`只用于相位模2s）。
+- 但此前只有构造/静态尺寸颜色测试与 Round156 的别名逐字节比较，没有正式验证它是否真的按这两个周期动。`.audit/r166-loading-motion-probe.log` 记录实际：Light token `FontSizeMain=13`、`Weak=(153,153,153)`；Tester 下推进后像素有变，但 `Animating=false`、`FrameRequested=false`（两者由 `Draw` 中 `Painter.RepaintAfter(16ms)` 定时重绘驱动，不走 `ui.Loop`，属既有架构不是缺口）。周期探针 `.audit/r166-loading-cycle-probe.log`：Spin 2400ms、Dot 2000ms 后 `diffBytes=0`。
+
+### 165.2 新增回归（仅测试；无生产代码变更）
+
+- 新 `ant-mobile/uiux_loading_motion_test.go:24::TestUIUXMobileLoadingMotionCycles`：复用 `renderLoading`（Light、220×160、Column padding24 gap12），分 SpinLoading/DotLoading 两子测；首帧拷贝 RGBA，推进中段后再校验。
+  - SpinLoading：首帧 age16ms → `Advance(784ms)` 后 elapsed800ms；因0.8s旋转相位相同但1.2s呼吸仍在变（offset79.33→46），整窗 **375字节变化**（阈值≥20），证明并非只靠整体转动。再 `Advance(1584ms)`（+refresh16）到 elapsed2400ms（0.8s转3圈、1.2s呼吸2个往返）整图逐字节等于初态。
+  - DotLoading：`Advance(484ms)` 后 elapsed500ms，三个块在 pulling 不同相位（y16→约21.8/11.8/10.2）， **96字节变化**；再 `Advance(1484ms)` 到 elapsed2000ms（SMIL三块各完成一整周期）整图逐字节等于初态。两子测PASS；不把运行时 `Animating/FrameRequested=false` 当失败，因为测试断言的是 `Advance` 后图像与重绘驱动结果。
+- 新 `ant-mobile/uiux_loading_motion_test.go:64::TestUIUXMobileLoadingMotionReduceMotion`：`SetReduceMotion(true)` 下 SpinLoading/DotLoading 首帧后 `Advance(484ms)`（+500ms）整图逐字节不变，且 `Animating=false`、`FrameRequested=false`。沿用文档既有「系统减弱动态时静止」目标，不改变原 Draw 判断。
+- 测试辅助 `uiux_loading_motion_test.go:12::uiuxCopyLoadingImage` 只是拷贝 `image.RGBA.Pix/Rect`，不改任何库行为。临时 `ant-mobile/r166_loading_motion_probe_test.go` 已删除，日志 `.audit/r166-*`。
+
+### 165.3 验证与仍保留边界
+
+- 完整 `ant-mobile` PASS（含新两测、旧 loading alias/颜色/尺寸/构建测试与16张 mobile golden）。本轮无生产行为改动、无公开 API/类型变更、无截图基线变化（桌面1556与移动 golden 均不变）。静态门禁（gofmt、diff-check、go vet、internal/check、golangci-lint 0 issues、ant/ant-mobile apidiff、docsite覆盖测试）全过；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿。
+- 本轮仅固化「默认 Light standard 同布局下，SpinLoading/DotLoading按整周期像素回位、中段确实变化、RM静止」这几个可观察不变量；没有断言每条弧的逐帧角度/每点y的亚像素值、Dark/Compact/HighContrast、自定义尺寸/颜色的逐帧曲线，也未改变 `Painter.RepaintAfter` 驱动架构或降低运行时帧代价。旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。

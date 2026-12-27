@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 157：ant-mobile SpinLoading / DotLoading 动效逐帧回归（2400ms/2000ms整周期逐字节闭环、RM静止）（2026-12-27，goal round 157）
+
+- **对账/缺口**：docs16 §12.6.1/12.7 早记 SpinLoading 0.8s旋转+1.2s呼吸、DotLoading 2s三点；本轮核上游 `.audit/antd-mobile-5.43.0/.../spin-loading.{css,js}` 与 `dot-loading.js`，参数仍一致（stroke r15/stroke2/SquareCap/percent80↔30；rect x20+26i y16 8×8 rx2，SMIL y16;6;26;16;16 keyTimes0;.1;.3;.4;1 dur2s begin i*.2）。但此前只有构造/静态尺寸颜色/别名等价测试，未验证真实周期像素。探针`.audit/r166-loading-motion-probe.log`：像素确实变但Animating/FrameRequested=false（既有RepaintAfter绘制驱动）；周期探针2400/2000ms diffBytes=0。
+- **新增（无生产代码变更）**：`ant-mobile/uiux_loading_motion_test.go:24::TestUIUXMobileLoadingMotionCycles` 复现有renderLoading（Light 220×160/pad24/gap12）：SpinLoading首帧16ms→Advance784→elapsed800ms（0.8s旋转同相、1.2s呼吸offset79.33→46）变化375字节≥20；再Advance1584到2400ms整图逐字节回初态。DotLoading Advance484→elapsed500ms变化96字节；再Advance1484到2000ms整图逐字节回初态。两子PASS。`:64::TestUIUXMobileLoadingMotionReduceMotion`：SetReduceMotion(true)后Spin/Dot 500ms整图逐字节不变、anim/req false。`uiuxCopyLoadingImage`仅RGBA拷贝。临时r166探针删，日志`.audit/r166-*`。
+- **验证/边界**：完整ant-mobile PASS；无API/生产行为/golden变化。只锁默认Light standard的整周期/中段变化/RM静止，不逐帧断言弧角度或y亚像素、不覆暗/紧凑/自定义尺寸颜色、不改RepaintAfter架构。docs16加回归注记，docs20 §165；旧backlog保留，goal active。静态gates全过；最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 156：ant-mobile 旧 Loading 别名纠正为 DotLoading（三点跳动），不再误返 SpinLoading（2026-12-27，goal round 156）
 
 - **对照/缺口**：antd-mobile v5.43.0 `es/components/loading/index.js` 是 `// Deprecated` 旧入口，默认导出 `DotLoading`（d.ts `LoadingProps=DotLoadingProps`），即三点 SMIL跳动；本地 docs16早已写Loading=Dot别名，但 `ant-mobile/loading.go:74` 误 `return SpinLoading(opts...)`（顶部/godoc/LoadingSizeDIP注释也误称Spin别名）。旧探针`.audit/r165-loading-alias-before.log`：`Loading==DotLoading:false`、`Loading==SpinLoading:true`、anim/reqfalse；旧Loading有RoleProgress 32×32、旧图为环弧。

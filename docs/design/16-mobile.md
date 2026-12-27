@@ -975,6 +975,8 @@ Dialog 标题 25/正文 20/按钮 45、Modal 主按钮 49、NoticeBar 40 等）�
   - `ProgressBar` 0.3s / `ProgressCircle` 0.35s 过渡曲线改为 CSS 默认 `ease`；
     `Rate` 0.3s、`Skeleton` 1.4s、`SpinLoading` 0.8s 旋转 + 1.2s 呼吸、
     `DotLoading` 2s 三点跳动、`NoticeBar` 2s 延迟 + 50px/s 线性循环复核一致。
+
+> **Round157 §165 回归补齐**：为 ant-mobile `SpinLoading` / `DotLoading` 增正式逐帧回归（Light standard、220×160、`Painter.RepaintAfter`）：SpinLoading 2400ms、DotLoading 2000ms 后整图逐字节回初态，中段分别变化375/96字节，ReduceMotion 下500ms完全静止；不改绘制/动画实现。
 - **按压 / 聚焦 / 显隐交互**
   - `Input` / `SearchBar` 清除按钮改为不可聚焦 div（`RoleButton`）+ 失焦后回焦，
     点击清除不丢焦点（仅按下前已聚焦时回焦）；清除图标 `:active` 变 Weak；

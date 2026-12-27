@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 157（goal round 157，2026-12-27 09:xx）
+
+- **补齐 ant-mobile loading动效回归，无生产变更**：上游 spin-loading css/js（0.8s linear旋转、spring percent80↔30 duration1200 reverse、r15 stroke2 square、32外框）与 dot-loading.js（三个rect x20+26i y16 8x8 rx2，SMIL values16;6;26;16;16 keyTimes0;.1;.3;.4;1 dur2s begin i*.2）核对，本地 `ant-mobile/loading.go:82 spinIndicator`/`:202 dotLoading` 参数一致；`Painter.Fill`第三参确认是圆角。此前只有构造/静态颜色尺寸/别名等价测试无逐帧周期回归。
+- **探针**：`.audit/r166-loading-motion-probe.log` Token FontSizeMain13 Weak153；像素随Advance变但Animating/Reqfalse（既有Draw RepaintAfter16ms驱动，不是bug）。cycle probe `.audit/r166-loading-cycle-probe.log` Spin2400ms、Dot2000ms diffBytes0。
+- **新增**：`ant-mobile/uiux_loading_motion_test.go:24::TestUIUXMobileLoadingMotionCycles`（复用renderLoading Light220×160 pad24 gap12）：Spin首帧16ms→Advance784→elapsed800ms（0.8s转同相，1.2s呼吸offset79.33→46）整窗375字节变≥20；Advance1584→2400ms整图逐字节回初态。Dot Advance484→elapsed500ms变96字节；Advance1484→2000ms整图逐字节回初态。两子PASS。`:64::TestUIUXMobileLoadingMotionReduceMotion`：SetReduceMotion(true) Frame后Advance484(+500ms)整图逐字节不变、anim/req false。`:12 uiuxCopyLoadingImage`仅拷贝RGBA。临时`ant-mobile/r166_loading_motion_probe_test.go`删，日志`.audit/r166-*`。完整ant-mobile PASS；无API/生产行为/golden变化。
+- **边界**：只补默认Light standard动效回归；不断言逐帧弧角/每点y亚像素、不覆Dark/Compact/HighContrast或自定义尺寸颜色，不改RepaintAfter架构。docs16 §12.7加Round157注记；docs20 §165；旧backlog（Notification600+200、Menu几何、ghost、其余RM、Tooltip100ms离场、NumberInput handleVisible、TextInput长值滚动上游、ant-mobile其它API等）保留，goal active；静态gates全过、最终全仓`go test ./... -count=1 -timeout 300s`全绿；收尾push核实。
+
 ### Round 156（goal round 156，2026-12-27 08:xx）
 
 - **关闭 ant-mobile Loading 别名错误**：antd-mobile5.43.0 `es/components/loading/index.js` `// Deprecated`，默认导出`DotLoading`（三点跳动；d.ts LoadingProps=DotLoadingProps）；docs16早已写Loading=Dot别名，但本地`ant-mobile/loading.go:74`误返SpinLoading，顶部/godoc/LoadingSizeDIP注释亦误。旧探针`.audit/r165-loading-alias-before.log`：Loading==Dot:false, Loading==Spin:true, anim/reqfalse，Loading有RoleProgress `{24,24,32,32}`，旧图环弧。
