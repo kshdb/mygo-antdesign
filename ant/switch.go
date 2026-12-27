@@ -33,6 +33,12 @@ func switchControl(on *ui.Signal[bool], cfg *controlConfig) ui.Element {
 	if cfg.controlSize() == internal.SizeSmall {
 		h, knob, minW = t.Space(4), t.Space(3), t.Space(7)
 	}
+	var loadingSpin *ui.Animated
+	if cfg.loading && !ui.Untrack(c.Preferences).ReduceMotion {
+		// antd Switch 的 LoadingOutlined 同样走 .anticon-spin：1s linear 0→360°。
+		// 减少动态效果时不建循环动画，保留静态 LoadingOutlined。
+		loadingSpin = ui.Loop(time.Second, ui.Linear)
+	}
 	hover := ui.NewSignal(false)
 	inkOff := internal.TextQuaternary(t) // antd 关闭态 = colorTextQuaternary
 	track := ui.ButtonBase().Style(
@@ -106,8 +112,9 @@ func switchControl(on *ui.Signal[bool], cfg *controlConfig) ui.Element {
 		}
 		k := ui.Box().Style(attrs...)
 		if cfg.loading {
-			// 滑块里的旋转指示：Spinner 的布局尺寸是字号的 1.25 倍，
-			// 用 Scale 缩到滑块内部，布局仍占一个滑块宽。
+			// antd Switch 的 loading 图标是 LoadingOutlined（不是 Spin 的
+			// 四点 Looper）；switchLoadingIconSize = fontSizeIcon * .75。
+			// 本地以 fontSizeSM(Rem .86) 作为 fontSizeIcon 的对应度量。
 			k.Children(func() {
 				// antd：开态 loading 图标取 switchColor（主色）；关态取
 				// switchLoadingIconColor = rgba(0,0,0,0.65)。
@@ -115,7 +122,11 @@ func switchControl(on *ui.Signal[bool], cfg *controlConfig) ui.Element {
 				if !on.Get() {
 					icon = black.Alpha(0.65)
 				}
-				ui.Spinner().Style(s.TextColor(icon), s.Scale(0.62))
+				glyph := Icon(IconLoading, IconSizeDIP(internal.Rem(t, 0.86)*0.75))
+				glyph.Style(s.TextColor(icon))
+				if loadingSpin != nil {
+					glyph.Style(s.Rotate(func() float32 { return loadingSpin.Get() * 360 }))
+				}
 			})
 		}
 	}

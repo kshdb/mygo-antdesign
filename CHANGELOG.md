@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 154：Button / Switch loading 图标对齐 antd LoadingOutlined（单弧 `.anticon-spin` 1s 旋转；Switch 9px/紧凑8.25px）（2026-12-27，goal round 154）
+
+- **对照/缺口**：Round153 只换 `ant.Spinner`；Button `ant/button.go:299` 与 Switch `ant/switch.go:118` 仍直接调 MyGo `ui.Spinner()` 的17.5px十二辐条/`c.After`（旧探针 `Animating/FrameRequested=false`）。antd 6.7.2 Button `DefaultLoadingIcon.js` 与 Switch `index.js:66` 都渲染 `LoadingOutlined`；`.anticon-spin` 为 `loadingCircle 1s infinite linear`（0→360°）。本地 `IconLoading` 路径与 antd `M988 548…` 完全一致（单条粗弧，四段弧非目标）；TimelinePending 已用，Button/Switch 漏掉。
+- **实现**：Button `:179` 按 loading 且非 RM 建 `ui.Loop(time.Second,ui.Linear)`，`:308` 以 `Icon(IconLoading,IconSizeDIP(font))` 继承按钮字色并旋转；大小仍为标准/小14/大16。Switch `:36/:125` 同法，尺寸 `internal.Rem(t,.86)*.75`=标准9、紧凑8.25px，开态主色/关态black .65保留。旧 `.Style(TextColor, Scale.62)` 删；无API变化。RM 不建循环（静态图标，TimelinePending同法；旧原生辐条仍转）。Button CSSMotion 入场/离场宽缩过渡因 `Loading(bool)`静态无触发面而未实现，登记边界。
+- **验证**：正式 `ant/uiux_loading_outlined_test.go:95/160/217`：ButtonText loading 首帧 ink30、bbox8×10（旧同阈值110px/14×14）；+500ms icon diff72，+1000ms 三按钮整窗逐字节回初态；Switch off/on 半径6内各17（旧约75）、+266ms diff42、+1000ms整图逐字节回初态；全程 Animating/FrameRequested真。RM button ink21/switch9静态可见、帧状态false、+500ms整图不变。旧颜色/点击/开关/焦点测试过；`TestUIUXClickWaveButtonExcludedCases/loading` 改期望持续帧并保留环区0变化无Wave断言；samples/animated_test endlessAnimations、samples/button infiniteMotion、samples/typography infiniteMotion登记 Button/加载中状态与开关加载中两页（golden_test animated原已登记），三旧样本测试复跑PASS。完整ant PASS；1556 screenshot仅button-08与select-15×四主题=8张变化，验路径删重生成目检通过、其余1548不变；gallery基线PASS。
+- **边界**：只 Button/Switch loading 图标；不改语义/布局/Wave/API、无自定义 loading icon/delay；逐帧仅Light standard，暗/紧凑靠8张golden+目检；旧backlog保留，goal active。静态gates全过；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿。
+
 ### Round 153：Spinner 默认指示器对齐 antd 6.7.2 四圆点 Looper（20px/9px、1.2s 旋转 + 1s alternate 相位脉冲）（2026-12-27，goal round 153）
 
 - **对照/缺口**：本地 `ant.Spinner` 原直接调 MyGo `ui.Spinner()`：17.5px 十二辐条、900ms/12格、`Draw+c.After` 重绘，不请求动画帧（探针 bounds `{91.25,24,17.5,17.5}`，Animating/FrameRequested=false，深色和396）。antd 6.7.2 Spin.Looper 默认是20px holder（紧凑15）、四角9px圆点（紧凑6.75）、scale(.75)、primary 色；整体45→405°以1.2s linear无限旋转，四点 opacity .3→1 以1s linear alternate、延迟0/.4/.8/1.2s，形态/尺寸/节奏均不同。

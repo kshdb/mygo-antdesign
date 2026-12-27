@@ -70,6 +70,7 @@ func TestDemoViewsRenderAllThemes(t *testing.T) {
 		"Feedback/可交互进度条":     true, // ProgressActive 的 2.4s 无限扫光
 		"Feedback/加载中":        true, // Spinner 四圆点的 1.2s 旋转 + 1s 相位脉冲
 		"Feedback/居中加载":       true, // Spinner 四圆点的 1.2s 旋转 + 1s 相位脉冲
+		"Select/开关加载中":        true, // Switch LoadingOutlined 的 1s linear 旋转
 		"Display/锚点、瀑布流与边框流光": true, // BorderBeam 的 3s 无限旋转 conic 描边
 		"Display/渐变流光描边":      true, // BorderBeam 的 3s 无限旋转 conic 描边
 	}

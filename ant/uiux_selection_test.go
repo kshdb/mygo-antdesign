@@ -625,7 +625,7 @@ func TestUIUXSelectionSegmentedItemRadius(t *testing.T) {
 
 // TestUIUXSelectionSwitchLoadingIconColor: antd unchecked loading switch
 // draws its loading icon in rgba(0,0,0,0.65) (switchLoadingIconColor), checked
-// in switchColor. Off knob must contain no bluish spinner pixels; on knob does.
+// in switchColor. Off knob must contain no bluish loading-icon pixels; on knob does.
 func TestUIUXSelectionSwitchLoadingIconColor(t *testing.T) {
 	off, on := ui.NewSignal(false), ui.NewSignal(true)
 	tt := ui.NewTester(func() {
@@ -662,10 +662,10 @@ func TestUIUXSelectionSwitchLoadingIconColor(t *testing.T) {
 	offKnob := ui.Rect{X: a.Bounds.X + 2, Y: a.Bounds.Y + 2, W: 18, H: 18}
 	onKnob := ui.Rect{X: b.Bounds.X + b.Bounds.W - 2 - 18, Y: b.Bounds.Y + 2, W: 18, H: 18}
 	if n := countBlue(offKnob); n != 0 {
-		t.Errorf("关闭态加载开关的滑块内仍有 %d 个偏蓝 Spinner 像素（antd 关态图标为 rgba(0,0,0,0.65)）", n)
+		t.Errorf("关闭态加载开关的滑块内仍有 %d 个偏蓝 LoadingOutlined 像素（antd 关态图标为 rgba(0,0,0,0.65)）", n)
 	}
 	if n := countBlue(onKnob); n == 0 {
-		t.Error("打开态加载开关的滑块内没有主色 Spinner 像素（antd 开态 loading 图标取 switchColor）")
+		t.Error("打开态加载开关的滑块内没有主色 LoadingOutlined 像素（antd 开态 loading 图标取 switchColor）")
 	}
 	tt.Close()
 }

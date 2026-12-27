@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 154（goal round 154，2026-12-27 08:xx）
+
+- **关闭 Button/Switch loading 图标缺口**：Round153 只改Spinner自身；Button `ant/button.go:299` / Switch `ant/switch.go:118` 仍直接调用MyGo `ui.Spinner` 十二辐条（旧探针Animating/Req=false）。antd Button `DefaultLoadingIcon.js`+Switch `index.js:66` 用 LoadingOutlined，`.anticon-spin` animation loadingCircle1s infinite linear；本地 `IconLoading` 路径与antd `M988 548…`完全一致（实为单条粗弧），TimelinePending已用。
+- **实现**：Button `:179` loading&&!RM建`ui.Loop(time.Second,ui.Linear)`，`:308` `Icon(IconLoading,IconSizeDIP(font))`继承字色，有spin则Rotate；font仍标准14/大16。Switch `:36/:125` 同法，尺寸`internal.Rem(t,.86)*.75`标准9/紧凑8.25，开态Accent/关态black.65保留，删ui.Spinner.Scale(.62)。无API。RM不建循环→静态icon、不请求帧（TimelinePending取舍，旧辐条曾仍转）。Button CSSMotion宽/缩放过渡未做（Loading bool静态），边界。
+- **证据/基线**：旧图`.audit/r163-loading-before.png`（细目见logs）→after目检细弧。同阈值5旧Button图标110px bbox14×14、旧Switch中心约75px；新Button ink30 bbox8×10、Switch off/on各17。正式`ant/uiux_loading_outlined_test.go:95/160/217` PASS：Button +500ms diff72、+1000ms三按钮整窗逐字节回初态；Switch +266ms on-knob diff42、+1000ms整图逐字节回初态，全程Animating/Req真；RM button ink21/switch9静止、anim/req false、+500ms diff0。旧color/click/focus/switch tests过；Wave loading子例改期望帧并保留环区0变化；samples/animated_test endlessAnimations、samples/button infiniteMotion、samples/typography infiniteMotion登记Button/加载中状态与开关加载中（golden_test原已登记），三旧样本测试复跑PASS。完整ant PASS；screenshot仅button-08与select-15×light/dark×standard/compact=8张变化，验路径删重生成PASS1556、余1548不变，目检亮标准/暗紧凑Button和Switch；gallery基线PASS。探针`ant/r163_loading_icon_probe_test.go`已删，日志`.audit/r163-*`。
+- **边界**：不改loading语义/布局/Wave/API；无自定义loading icon/delay；逐帧仅Light standard，小号/SwitchWithLabel未逐帧；旧backlog（Notification600+200、Menu、ghost、其余RM、Tooltip100ms离场、NumberInput handleVisible、TextInput长值滚动上游、ant-mobile API等）保留，goal active；静态gates全过、最终全仓`go test ./... -count=1 -timeout 300s`全绿；收尾push核实。
+
 ### Round 153（goal round 153，2026-12-27 08:xx）
 
 - **关闭 Spinner 形态/动效边界**：旧 ant.Spinner 用原生 ui.Spinner 十二辐条17.5px/0.9s/c.After（Animating=false FrameRequested=false）；antd6.7.2 Spin.Looper默认四圆点：controlHeightLG/2 holder20(compact15)、点径(holder-marginXXS/2)/2=9(6.75)、scale.75/Accent、四角；整体45→405° 1.2s linear无限，四点opacity .3→1 1s linear alternate延迟0/.4/.8/1.2s。依据`.audit/antd-6.7.2/package/es/spin/{Indicator/Looper.js,style/index.js:113-187,234-236}`。

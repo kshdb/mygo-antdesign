@@ -2,6 +2,7 @@ package ant
 
 import (
 	"regexp"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -175,6 +176,13 @@ func Button(label string, opts ...ControlOption) ui.Element {
 		pal = buttonDisabled(t, variant)
 	}
 	guard := cfg.disabled || cfg.loading
+	var loadingSpin *ui.Animated
+	if cfg.loading && !ui.Untrack(c.Preferences).ReduceMotion {
+		// antd DefaultLoadingIcon 内的 LoadingOutlined 走 .anticon-spin：
+		// loadingCircle 1s infinite linear（0→360°）。ReduceMotion 时不建
+		// 循环动画，仍保留静态图标（TimelinePending 的既有取舍）。
+		loadingSpin = ui.Loop(time.Second, ui.Linear)
+	}
 	iconOnly := cfg.icon != "" && label == ""
 
 	// 图标尺寸 = 按钮内容字号（antd .anticon 1em）；圆形 / 仅图标的按钮是
@@ -295,8 +303,13 @@ func Button(label string, opts ...ControlOption) ui.Element {
 	el.Children(func() {
 		icon := func() {
 			if cfg.loading {
-				// 加载指示与文字同色（antd .ant-btn-loading-icon color: inherit）。
-				ui.Spinner().Style(style.Width(font), style.Height(font), style.TextColor(fg))
+				// antd DefaultLoadingIcon：LoadingOutlined（不是 Spin 的四点
+				// Looper），1em 随按钮内容字号，颜色继承当前按钮文字色。
+				glyph := Icon(IconLoading, IconSizeDIP(font))
+				if loadingSpin != nil {
+					glyph.Style(style.Rotate(func() float32 { return loadingSpin.Get() * 360 }))
+				}
+				_ = glyph
 			} else if cfg.icon != "" {
 				// 不显式给色：图标继承按钮底座（含 Hover / Pressed 状态）的文字色。
 				Icon(cfg.icon, IconSizeDIP(font))

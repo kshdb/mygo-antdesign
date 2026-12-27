@@ -37,6 +37,10 @@ func TestDemoCompleteness(t *testing.T) {
 
 func TestDemoViewsRender(t *testing.T) {
 	d := button.Demo()
+	// 设计上持续动画的示例（帧请求不会归零）；只登记有明确无限动效的示例。
+	infiniteMotion := map[string]bool{
+		"加载中状态": true, // Button LoadingOutlined 的 1s linear 旋转
+	}
 	for _, s := range d.Samples {
 		v := s.View
 		tt := ui.NewTester(func() {
@@ -44,7 +48,11 @@ func TestDemoViewsRender(t *testing.T) {
 			v()
 		}, 480, 160)
 		tt.Frame()
-		if tt.FrameRequested() {
+		if infiniteMotion[s.Title] {
+			if !tt.FrameRequested() || !tt.Animating() {
+				t.Errorf("示例 %q 的 LoadingOutlined 应持续旋转并请求帧", s.Title)
+			}
+		} else if tt.FrameRequested() {
 			t.Errorf("示例 %q 持续请求帧（可能存在每帧变化的状态）", s.Title)
 		}
 	}

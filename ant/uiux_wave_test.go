@@ -172,7 +172,13 @@ func TestUIUXClickWaveButtonExcludedCases(t *testing.T) {
 			if n := waveRingDiff(tt.Image(), base, b, 8); n != 0 {
 				t.Errorf("%s 不应有 Wave，96ms 时环区域出现 %d 个变化像素", tc.name, n)
 			}
-			if tt.FrameRequested() {
+			if tc.name == "loading" {
+				// loading 的 Button 没有 Wave，但内部 LoadingOutlined 以
+				// 1s linear 持续旋转，应请求动画帧；环区域在上面单独验零变化。
+				if !tt.FrameRequested() || !tt.Animating() {
+					t.Error("loading 按钮内的 LoadingOutlined 应持续旋转并请求帧")
+				}
+			} else if tt.FrameRequested() {
 				t.Errorf("%s 没有 Wave 却仍在请求动画帧", tc.name)
 			}
 			tt.Close()

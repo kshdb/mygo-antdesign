@@ -3868,3 +3868,30 @@
 
 - 本轮仅对齐默认（未带 children/percent 的）Spin 指示器，未新增 size/indicator/percent/spin-container 自定义 API；Tip/Center/纵向12px间距/主色文字沿用原行为。逐帧像素断言是 Light standard；Dark/Compact 用8张逐示例基线＋目检覆盖，未做暗色/紧凑逐帧断言。原生 `ui.Spinner` 保持原样（ant 层未改 MyGo）；ant-mobile 的独立 SpinLoading 不属于本轮。
 - 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。
+
+## 162. Round 154：Button / Switch loading 图标对齐 antd LoadingOutlined（单弧 `.anticon-spin` 1s 旋转；Switch 9px/紧凑8.25px）（2026-12-27，goal round 154）
+
+### 162.1 差距与 antd 依据
+
+- Round153 只把 `ant.Spinner` 自身的默认指示器换成四点 Looper；随后发现 `ant.Button` 的 loading 图标（`ant/button.go:299`）与 `Switch` 的 loading 图标（`ant/switch.go:118`）仍直接调用 MyGo 原生 `ui.Spinner()`，即 **17.5px 十二辐条**，不是 antd 默认图标。基线探针（200×120 Light，`Loading(true)`，日志 `.audit/r163-loading-before.log`/截图 `.audit/r163-loading-before.png`）显示 Button/Switch 均 `Animating=false`、`FrameRequested=false`（原生辐条仅靠 `c.After` 重绘），Button 默认/主要加载按钮 bounds 均96×32、Switch off/on 44×22；截图目检两处都是十二辐条。
+- antd 6.7.2 `es/button/DefaultLoadingIcon.js` 默认渲染 `@ant-design/icons` 的 `LoadingOutlined`；`dist/antd-with-locales.js:9959` 的 `.anticon-spin { animation: loadingCircle 1s infinite linear }` 是0→360°旋转。`es/switch/index.js:66` 同样用 `LoadingOutlined`；`switch/style/index.js:313-314` 定义 `switchLoadingIconSize = fontSizeIcon * 0.75`、默认 `switchLoadingIconColor = rgba(0,0,0,.65)`，`:93-101` 规定 checked 时颜色取 `switchColor`。本地 `IconLoading` 的路径与 antd bundle 中 `LoadingOutlined` 的 `M988 548…` **完全一致**（单条粗圆弧；四段弧并非正确目标）；TimelinePending 先前已用该常量旋转，Button/Switch 此前漏掉。
+
+### 162.2 实现
+
+- `ant/button.go:179` 在 `cfg.loading && !ReduceMotion` 时建一个 `ui.Loop(time.Second, ui.Linear)`（记为 `loadingSpin`）；`:308` loading 分支以 `Icon(IconLoading, IconSizeDIP(font))` 取代 `ui.Spinner().Style(...)`，`font` 仍为 `internal.ControlFont(t,cfg.size)`（标准/小号14、大号16），不显式设色以继承按钮当前文字色（antd `color: inherit`），有动画时附加 `style.Rotate(func() float32 { return loadingSpin.Get()*360 })`。loading 的65%整按钮不透明度、拦点击但可聚焦、无 Wave、默认图标位置与图标/文字间距都由既有逻辑保留。
+- `ant/switch.go:36` 同样按 loading 与 ReduceMotion 条件建1s `ui.Loop`；`:125` 以 `Icon(IconLoading, IconSizeDIP(internal.Rem(t,0.86)*0.75))` 取代 `ui.Spinner().Style(TextColor(icon), Scale(.62))`。尺寸对应 antd `fontSizeIcon×.75`：本地标准 `fontSizeSM=12→9px`、紧凑 `11→8.25px`（本地无独立 fontSizeIcon token，按现有 fontSizeSM 映射派生）；开态主色、关态 `black.Alpha(.65)` 保留，图标由圆角滑块中心对齐。两者都无新增/修改导出 API。
+- ReduceMotion：沿用 TimelinePending 的取舍——不建旋转循环，仍显示静态 LoadingOutlined（旧原生辐条在 RM 下仍会转；现改为不请求帧）。antd 的 Button CSSMotion（`DefaultLoadingIcon.js` 的 width/opacity/scale 0→实宽、margin 取消）与按钮 loading-icon 的300ms过渡没有实现，因为本地 `ant.Loading(bool)` 是静态构建选项、没有运行时 signal 切换；登记为后续边界，不宣称关闭。
+
+### 162.3 验证（日志 `.audit/r163-*`）
+
+- 旧→新对比：`.audit/r163-loading-after.png` 目检 Button/Switch 均为细弧 LoadingOutlined；新探针首帧开动画 `Animating/FrameRequested=true`。同阈值（白底通道差>5）下旧 Button 默认加载图标在前景盒内 **110px、bbox14×14**，旧 Switch 滑块中心半径6内约 **75px**；新 Button 稀疏弧 **30px、bbox8×10**，Switch off/on 各 **17px**。旧十二辐条的像素面积/bbox 会被新回归拒绝。
+- 正式 `ant/uiux_loading_outlined_test.go:95::TestUIUXButtonLoadingOutlinedMotion`：首帧 ButtonText 加载按钮 bounds46×32，前景墨点30、bbox(47,33)-(54,42)=8×10，位于14px图标盒的上右象限（LoadingOutlined 单弧，而不是旧满圆辐条）；`+500ms` 中段图标区变化 **72px**（仍在转），精确 `+1000ms` 后三个加载按钮的整幅窗口逐字节回到首帧（1s linear一圈），全程 `Animating/FrameRequested=true`。`ant/uiux_loading_outlined_test.go:160::TestUIUXSwitchLoadingOutlinedMotion`：off/on 中心(35,35)/(57,65)、半径6内各17px（旧约75）；`+266ms` on 滑块内变化 **42px**，`+1000ms` 后整图逐字节等于初态，全程请求帧。既有 `TestUIUXSelectionSwitchLoadingIconColor` 的开态主色/关态无蓝像素、`TestButtonLoadingBlocksClick`、`TestUIUXButtonLoadingStaysFocusableButBlocksClick`、`TestSwitchLoading` 均复跑通过。
+- `TestUIUXClickWaveButtonExcludedCases/loading` 原用“不请求帧”证明 loading 无 Wave；现允许并期望 LoadingOutlined 持续请求帧，仍保留“点击前后环区域0变化”的真正无 Wave 断言（text/link/disabled 其它子例仍不请求帧）。`uiux_selection_test.go` 的 Spinner 措辞改为 LoadingOutlined，颜色阈值/断言不变。
+- 正式 `ant/uiux_loading_outlined_test.go:217::TestUIUXLoadingOutlinedReduceMotion`：`SetReduceMotion(true)` 后首帧 button ink21、switch off ink9（静态 LoadingOutlined 可见），`Animating=false`、`FrameRequested=false`，`+500ms` 整图逐字节相同且仍不请求帧。
+- 旧样本收敛假设：`samples/animated_test.go::endlessAnimations` 增 `Button/加载中状态`、`选择控件/开关加载中`；`samples/button/button_test.go::TestDemoViewsRender` 的 `infiniteMotion` 增“加载中状态”；`samples/typography/typography_test.go::infiniteMotion` 增 `Select/开关加载中`，均注明 LoadingOutlined 的1s linear旋转。`samples/golden_test.go::animated` 原已收录这两页（固定时钟基线）。仅登记这两页、其它示例仍要求收敛；`TestAnimatedSamplesSmoke`、`samples/button` 与 `TestDemoViewsRenderAllThemes` 复跑 PASS。
+- 截图：首轮 `TestControlScreenshots` 仅 `button-08`（加载中状态）和 `select-15`（开关加载中）各 light/dark×standard/compact 共 **8张**变化，其余1548张不变；验路径后删8张重生成，screenshot复跑 PASS仍1556张。目检亮标准/暗紧凑 Button 与 Select（实际 Switch）页面：主色/白字/灰字、大中小档的细弧加载图标正常。Gallery 整页 `TestGalleryBaselines` PASS无变化。完整 `ant` PASS；gofmt、`git diff --check`、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...`（0 issues）、ant/ant-mobile apidiff、docsite 覆盖测试均通过，最终全仓 `go test ./... -count=1 -timeout 300s` 全绿。
+
+### 162.4 仍保留 / 边界
+
+- 本轮只换 Button/Switch 的 loading 指示器形态、颜色继承/尺寸与1s旋转；不改 loading 语义（拦点击仍可聚焦、disabled 区别）、其它图标/普通态/状态色、尺寸/布局、Wave、回调、API。未新增自定义 loading icon/delay（antd loading 对象 delay）配置面；Button CSSMotion 入场/离场过渡未实现（无动态 loading signal）。逐帧/面积断言仅 Light standard 的 ButtonText/标准 Switch；Dark/Compact 靠8张基线+目检覆盖，未做暗色/紧凑逐帧像素断言；Switch 小号/SwitchWithLabel未单独逐帧断言。
+- 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。
