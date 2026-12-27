@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Round 161：Slider/RangeSlider 值气泡箭头同步改用 antd 圆角16px楔形（与 Tooltip 共用圆弧几何；旧12×5三角关闭）（2026-12-27，goal round 161）
+
+- **真源/缺口**：antd 6.7.2 `slider/SliderTooltip.js:32-37`直接渲染Tooltip，`useMergedArrow`默认show=true，故Slider/RangeSlider气泡箭头应是Round160同一`roundedArrow`（size16、外弧r4、尖弧r2、arrowOffset12）；Round160只改Tooltip本体，§152.4留下Slider自有drawTri旧12×5三角边界。
+- **实现**：`ant/slider.go:159-177` arrowOffset/top=12/1、`ax=clampF(cx,b.X+12,b.X+bw-12)`；normal baseY=b.Y+bh-1/rotation180（向下），flipped baseY=b.Y+1/rot0（向上），复用同一 `tooltipRoundedArrowPath`；`p.Transform(ui.Scaling(scale,scale).Around(ox,oy), …Rotation(rotation).Around(ax,baseY)…)`后FillPath(inverse)，zoom-big-fast/退场/ReduceMotion/位置/text/翻转/API不变。
+- **验证/边界**：探针`.audit/r170-slider-arrow-probe5.log`+PNG目检（r170 probe已删）：single向下y36..39暗宽9,7,5,3；range低/高10,8,6,4；flipped向上3,5,7,9；均等差2/居中/留气泡bbox。升级`ant/uiux_slider_bubble_arrow_test.go:35,88`从3–6行单调改严格4行+相邻差2+端点范围，4子测全PASS，旧三角不满足；完整Slider相关与`go test ./ant -count=1`PASS；1556截图0变化。只改Slider值气泡箭头，不改其它；旧backlog保留，goal active。静态gates全过（gofmt clean/diff-check/vet/internal check/lint0 issues/apidiff无新变更/docsite覆盖）；最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 160：Tooltip 箭头由12×5尖三角改为 antd 圆角16px楔形（外弧4/尖弧2，三段圆弧）（2026-12-27，goal round 160）
 
 - **真源/缺口**：antd 6.7.2 `tooltip/style/index.js:105-107` `getArrowStyle(..., arrowShadow:false)` + `style/roundedArrow.js:2-78 getArrowToken/genRoundedArrow`：sizePopupArrow16、外角radius4、尖端radius2，基线宽16/可见高约5.515、纯背景填充无独立shadow；arrowOffset12。本地 `ant/overlay.go` 旧 `drawTri` 是12×5尖三角；Slider值气泡独立三角不动。

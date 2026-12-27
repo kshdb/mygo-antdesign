@@ -122,7 +122,7 @@ func sliderBubbleProgress(shown func() bool) *ui.Animated {
 
 // sliderValueBubble 在滑轨上方画 antd SliderTooltip 式的当前值气泡（反色底
 // + 反色文字与箭头，沿用仓库 Tooltip 的配色、6px/8px 内边距、圆角 token 和
-// 12×5 三角箭头）。
+// 16px 圆角楔形箭头）。
 // cx 是活动手柄中心 x，attachTop/attachBottom 是手柄上下缘的窗口坐标；气泡
 // 底边默认在手柄上方留 8px 间隙。若上方空间不足（气泡顶边会越过窗口顶部），
 // 像 antd Tooltip 的上溢自动调整一样翻到下方，以手柄下缘+8px 为顶边，箭头
@@ -154,9 +154,10 @@ func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, a
 	}
 	scale := 0.8 + 0.2*reveal
 	// antd Tooltip 默认显示箭头（useMergedArrow 的 show 默认 true），SliderTooltip
-	// 未关闭；沿用仓库 Tooltip 的 12×5 三角并让水平位置跟随夹取后的气泡边缘。
-	const half, arrow = float32(6), float32(5)
-	ax := clampF(cx, b.X+half+2, b.X+bw-half-2)
+	// 直接渲染 Tooltip，因此与气泡共用圆角16px楔形（外弧4/尖弧2）并让水平
+	// 位置跟随夹取后的气泡边缘，最小边距同 arrowOffset 12。
+	const arrowOffset, top = float32(12), float32(1)
+	ax := clampF(cx, b.X+arrowOffset, b.X+bw-arrowOffset)
 	// zoom-big：上方 placement 的变换原点在气泡底边中点，翻到下方后在顶边
 	// 中点，气泡朝箭头所在侧收拢。对矩形、箭头顶点与文字做同一缩放。
 	ox, oy := b.X+bw/2, b.Y+bh
@@ -168,13 +169,16 @@ func sliderValueBubble(p *ui.Painter, t *ui.Theme, text string, cx, attachTop, a
 	draw := ui.Rect{X: tx(b.X), Y: ty(b.Y), W: bw * scale, H: bh * scale}
 	inverse := internal.InverseFill(t).Alpha(reveal)
 	p.Fill(draw, inverse, t.Radius*scale)
-	var tri ui.Path
+	baseY, rotation := b.Y+bh-top, float32(180)
 	if flipped { // 气泡在下方，箭头在顶边向上指向手柄
-		tri.MoveTo(tx(ax-half), ty(b.Y+1)).LineTo(tx(ax+half), ty(b.Y+1)).LineTo(tx(ax), ty(b.Y-arrow)).Close()
-	} else { // 气泡在上方，箭头在底边向下指向手柄
-		tri.MoveTo(tx(ax-half), ty(b.Y+bh-1)).LineTo(tx(ax+half), ty(b.Y+bh-1)).LineTo(tx(ax), ty(b.Y+bh-1+arrow)).Close()
+		baseY, rotation = b.Y+top, 0
 	}
-	p.FillPath(&tri, inverse)
+	arrowPath := tooltipRoundedArrowPath(ax, baseY)
+	p.Transform(ui.Scaling(scale, scale).Around(ox, oy), func() {
+		p.Transform(ui.Rotation(rotation).Around(ax, baseY), func() {
+			p.FillPath(arrowPath, inverse)
+		})
+	})
 	if scale != 1 {
 		layout = ui.ShapeText(text, s.FontSize(font*scale), 1e9)
 	}

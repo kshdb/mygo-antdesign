@@ -32,12 +32,13 @@ func sliderArrowDarkRows(img *image.RGBA) []sliderArrowRow {
 	return rows
 }
 
-// checkSliderArrowTail 检查朝下或朝上的三角箭头：至少3行、逐行向尖端收窄，
-// 且首尾宽度差足够大，排除数字笔画或圆角造成的假阳性。
+// checkSliderArrowTail 检查圆角16px楔形箭头的可见尾部：朝下为4行等差2
+// （9,7,5,3 或因亚像素位置 10,8,6,4），朝上为4行 3,5,7,9。旧的12×5尖三角
+// 朝下只有 8,6,3,1 一类非等差剖面、朝上5行，不能满足此圆弧规范。
 func checkSliderArrowTail(t *testing.T, tail []sliderArrowRow, pointsUp bool) {
 	t.Helper()
-	if len(tail) < 3 || len(tail) > 6 {
-		t.Fatalf("箭头应覆盖3–6个像素行，实际%d行：%+v", len(tail), tail)
+	if len(tail) != 4 {
+		t.Fatalf("圆角楔形箭头可见尾部应为4个像素行，实际%d行：%+v", len(tail), tail)
 	}
 	for i := 1; i < len(tail); i++ {
 		prev, cur := tail[i-1].n, tail[i].n
@@ -48,13 +49,22 @@ func checkSliderArrowTail(t *testing.T, tail []sliderArrowRow, pointsUp bool) {
 		} else if cur > prev {
 			t.Errorf("朝下箭头从上到下宽度应递减：第%d行 %d → 第%d行 %d", i-1, prev, i, cur)
 		}
+		delta := prev - cur
+		if pointsUp {
+			delta = -delta
+		}
+		if delta != 2 {
+			t.Errorf("圆角楔形逐行宽应等差2：第%d行 %d → 第%d行 %d，samples=%+v", i-1, prev, i, cur, tail)
+		}
 	}
-	delta := tail[len(tail)-1].n - tail[0].n
-	if delta < 0 {
-		delta = -delta
-	}
-	if delta < 4 {
-		t.Errorf("箭头首尾宽度差仅%d，未形成可辨认三角：%+v", delta, tail)
+	if pointsUp {
+		if tail[0].n < 3 || tail[0].n > 4 || tail[len(tail)-1].n < 9 || tail[len(tail)-1].n > 10 {
+			t.Errorf("朝上圆角楔形宽度应约3→9/10：%+v", tail)
+		}
+	} else {
+		if tail[0].n < 9 || tail[0].n > 10 || tail[len(tail)-1].n < 3 || tail[len(tail)-1].n > 4 {
+			t.Errorf("朝下圆角楔形宽度应约9/10→3/4：%+v", tail)
+		}
 	}
 }
 
@@ -72,8 +82,9 @@ func checkSliderArrowCentered(t *testing.T, tail []sliderArrowRow, cx int) {
 // （ant/tooltip 默认提供箭头），SliderTooltip 直接渲染 Tooltip 且未关闭箭头。
 // 本地气泡在 DrawOver 中无箭头，旧探针 480×140 Light / PaddingTop40 / Slider
 // 满宽480 / 值54：气泡暗部到 y35，手柄从 y44 起，之间 y36..43 完全空白。
-// 修后沿用仓库 Tooltip 的 12×5 三角，反色填充且不占文本布局；正常态朝下，
-// 窗口顶部翻转到下方时朝上，并在气泡被左右夹取后仍把箭头夹在气泡边缘内。
+// 修后沿用仓库 Tooltip 的 antd 圆角16px楔形（外弧4/尖弧2），反色填充且不占
+// 文本布局；正常态朝下，窗口顶部翻转到下方时朝上，并在气泡被左右夹取后仍把
+// 箭头夹在气泡边缘内。
 func TestUIUXSliderValueBubbleArrow(t *testing.T) {
 	const windowW = 480
 	rowsBelowBody := func(t *testing.T, rows []sliderArrowRow, rootY, maxN int) []sliderArrowRow {

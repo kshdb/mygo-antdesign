@@ -3654,6 +3654,8 @@
 
 > **后续（Round160 §168）：** Tooltip 气泡本体的箭头现已单独改为 antd 圆角16px楔形；Slider/RangeSlider 值气泡是独立绘制，仍沿用旧的12×5尖三角（本轮不改，保留边界）。
 
+> **后续（Round161 §169）：** Slider/RangeSlider 值气泡箭头现已同步改用同一个 `tooltipRoundedArrowPath` 圆角16px楔形；旧12×5三角边界关闭。
+
 ## 153. Round 145：Slider/RangeSlider 值气泡补 Tooltip zoom-big-fast 显隐动效（2026-12-27，goal round 145）
 
 ### 153.1 对照与缺口
@@ -4048,3 +4050,25 @@
 ### 168.4 边界与收尾
 
 - 本轮只改 ant.Tooltip 的箭头形状/宽度/夹取边距与圆弧；不实现 antd 整枚 Tooltip 的 dropShadow filter、DOM 传感器/自适应边距/箭头偏移变量或新自定义 tipFormatter API；Slider/RangeSlider 值气泡仍用独立旧12×5三角，其 zoom-big-fast、位置夹取与边界不变。无新 API/布局尺寸/截图数量变化。旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant/ant-mobile apidiff（ant仍只报上一轮已兼容的 NumberInputControls: added，ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 35.184s、samples 62.937s、gallery 13.474s、docs/tutorial、tools 与 mobile 各包均 ok）。
+
+## 169. Round 161：Slider/RangeSlider 值气泡箭头同步改用 antd 圆角16px楔形（与 Tooltip 共用圆弧几何；旧12×5尖三角关闭）（2026-12-27，goal round 161）
+
+### 169.1 对照与缺口
+
+- antd 6.7.2 `slider/SliderTooltip.js:32-37` 直接渲染 Tooltip 且 `tooltip/hook/useMergedArrow.js` 默认 show=true，因此 Slider/RangeSlider 值气泡的箭头就是 Round160 对齐的 `roundedArrow` 圆角16px楔形（`sizePopupArrow=16`、外弧 r4、尖弧 r2、纯 bg 填充、arrowOffset12），不是旧本地独立尖三角。Round160 §168 只改了 ant.Tooltip 本体，§152.4 明确留下 Slider 自有 drawTri 边界；本轮关闭这个不一致，使两处箭头视觉统一。
+- 本地 `ant/slider.go::sliderValueBubble` 因自带 reveal/翻转/水平夹取，不能直接复用 Tooltip overlay，但可在同一 package 复用 Round160 的私有 `tooltipRoundedArrowPath(cx,baseY)`。旧12×5三角的 `half6/arrow5` 与 `clampF(cx,b.X+half+2,...)` 同步淘汰。
+
+### 169.2 实现
+
+- `ant/slider.go:159-177`：arrowOffset/top=12/1；`ax=clampF(cx,b.X+arrowOffset,b.X+bw-arrowOffset)`。正常气泡在上方时 baseY=b.Y+bh-top、rotation180（箭头向下），flipped气泡在下方时 baseY=b.Y+top、rotation0（箭头向上）；baseline 仍伸入气泡1px，颜色仍取 `internal.InverseFill(t).Alpha(reveal)`。
+- `:176-181` 用同一 `arrowPath:=tooltipRoundedArrowPath(ax,baseY)`；`p.Transform(ui.Scaling(scale,scale).Around(ox,oy), ...)` 内再 `p.Transform(ui.Rotation(rotation).Around(ax,baseY), ...)` 后 `p.FillPath(arrowPath,inverse)`，使 zoom-big-fast 的 0.8→1 缩放仍绕气泡底/顶中点作用于箭头和文字一起，退场反走亦然。旧 `tri.MoveTo/LineTo` 删除；不改气泡位置、尺寸、padding/text、颜色、翻转规则、水平夹取窗口边界、hover/focus 显隐、ReduceMotion 或 API。
+
+### 169.3 验证
+
+- 临时探针 `.audit/r170-slider-arrow-probe5.log`（已删 `ant/r170_slider_arrow_probe_test.go`）与目检 PNG `.audit/r170-slider-arrow-{single,flipped,range10}.png`：480 Light 标准、range10–99。single值54气泡下方可见尾行 y36..39 暗宽 `9,7,5,3`；range低端10与高端99均为 `10,8,6,4`（水平亚像素略异）；窗口顶部 flipped 的向上箭头 y20..23为 `3,5,7,9`（顶部抗锯齿未过RGB<120暗阈值）。四行剖面均逐行等差2、中心对齐手柄、仍留在夹取后的气泡横向 bbox 内，明显比旧三角更宽更圆。
+- 升级 `ant/uiux_slider_bubble_arrow_test.go:35::checkSliderArrowTail`：从旧的“3–6行宽单调、首尾差≥4”改为严格4行、相邻宽差恰2、朝下首行9/10→末行3/4、朝上首行3/4→末行9/10；`:88::TestUIUXSliderValueBubbleArrow` 4个子测（single向下、range低/高端夹取向下、flipped向上）全 PASS，旧12×5三角（如向下8,6,3,1非等差、向上5行）不能满足。全部 Slider 相关测试（翻转、水平夹取/重夹、zoom-big-fast、ReduceMotion、hover/focus、轨道/手柄/点颜色）通过；完整 `go test ./ant -count=1` PASS。
+- `TestControlScreenshots` 1556张 PASS且0变化（值气泡只在悬停/聚焦时出现，全静态基线未显示它）；总数/截图不更新。
+
+### 169.4 边界与收尾
+
+- 本轮只替换 Slider/RangeSlider 值气泡箭头形状/宽度与夹取边距并复用既有圆角路径；不改 Tooltip 本体、Slider marks/handles/track、值格式、位置/zoom动效、自定义 tipFormatter 或其它浮层/DOM 传感器；无新 API/签名/公共结构。旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant/ant-mobile apidiff（ant仍只报上一轮已兼容的 NumberInputControls: added，ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 25.502s、samples 59.170s、gallery 9.910s、docs/tutorial、tools 与 mobile 各包均 ok）。

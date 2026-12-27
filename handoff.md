@@ -676,6 +676,12 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 161（goal round 161，2026-12-27 10:xx）
+
+- **Slider箭头统一圆角楔形**：antd6.7.2 SliderTooltip.js:32-37直接渲染Tooltip、useMergedArrow默认show=true，故Slider/RangeSlider值气泡箭头同Round160 roundedArrow（size16/外弧4/尖弧2/arrowOffset12）；Round160只改Tooltip本体留Slider独立旧12×5三角边界。
+- **实现**：`ant/slider.go:159-177` offset/top=12/1、ax夹取，normal baseY=b.Y+bh-1/rot180、flipped baseY=b.Y+1/rot0，复用 `tooltipRoundedArrowPath`；`ui.Scaling(scale,scale).Around(ox,oy)` 外再 `Rotation.Around(ax,baseY)` FillPath(inverse)，保持zoom-big-fast/位置/翻转/颜色/API；删旧tri MoveTo/LineTo。
+- **验证**：临时probe `.audit/r170-slider-arrow-probe5.log`+PNG single/flipped/range10目检（ant/r170 probe已删）：向下4行9,7,5,3（single）或10,8,6,4（range两端）、向上3,5,7,9，均等差2/居中/不越气泡bbox。升级 `ant/uiux_slider_bubble_arrow_test.go:35,88` 严格4行+相邻差2+端点范围，4子测+全部Slider相关回归PASS；完整go test ./ant PASS；1556截图0变化。旧backlog（Notification600+200、Menu、ghost、RM、Tooltip离开、NumberInput token、TextInput滚动、ant-mobile等）保留，goal active。静态gates全过（gofmt clean/vet/internal check/lint0 issues/apidiff/docsite覆盖），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 160（goal round 160，2026-12-27 10:xx）
 
 - **Tooltip圆角箭头**：antd6.7.2 tooltip/style/index.js:105-107 getArrowStyle arrowShadow:false；style/roundedArrow.js getArrowToken/genRoundedArrow sizePopupArrow16、borderRadiusOuter4、borderRadiusXS2，基线宽16/可见高5.515、纯bg填充；arrowOffset12。本地旧12×5 drawTri尖三角明显不同。
