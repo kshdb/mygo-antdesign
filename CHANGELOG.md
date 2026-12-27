@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 156：ant-mobile 旧 Loading 别名纠正为 DotLoading（三点跳动），不再误返 SpinLoading（2026-12-27，goal round 156）
+
+- **对照/缺口**：antd-mobile v5.43.0 `es/components/loading/index.js` 是 `// Deprecated` 旧入口，默认导出 `DotLoading`（d.ts `LoadingProps=DotLoadingProps`），即三点 SMIL跳动；本地 docs16早已写Loading=Dot别名，但 `ant-mobile/loading.go:74` 误 `return SpinLoading(opts...)`（顶部/godoc/LoadingSizeDIP注释也误称Spin别名）。旧探针`.audit/r165-loading-alias-before.log`：`Loading==DotLoading:false`、`Loading==SpinLoading:true`、anim/reqfalse；旧Loading有RoleProgress 32×32、旧图为环弧。
+- **实现**：`ant-mobile/loading.go:74-79` 改 `Loading(opts...)` 返回 `DotLoading(opts...)` 并更新godoc/注释；按上游标`Deprecated`，要环弧直接用SpinLoading。签名、LoadingOption体系、Size/Color/Text/AriaLabel选项全部保留并作用于Dot；SpinLoading/DotLoading本体、绘制/动画/颜色/尺寸不改，未新增RoleProgress（Dot上游无role）。`inventory_test.go`/`coverage_test.go`误称校正（后者构建冒烟改名TestLoadingKindsRender），samples LoadingDemo仍用旧名以展示兼容旧入口。
+- **验证**：改后探针`.audit/r165-loading-alias-after.log`：`Loading==DotLoading:true`、`Loading==SpinLoading:false`、无RoleProgress；`.audit/r165-loading-alias-after.png`目检旧Loading三点、Spin仍环弧。正式`ant-mobile/uiux_loading_alias_test.go:23::TestUIUXMobileLoadingAliasDot`：default/SizeDIP20/Color+SizeDIP28/Text+AriaLabel四组，220×160 Light同布局；Loading与Dot首帧逐字节相同、与Spin不同；Loading无RoleProgress而Spin有；Advance300(+16)后Loading↔Dot仍逐字节一致，四子PASS。完整`ant-mobile`（含mobile golden）、`samples/mobile`、`gallery-mobile` PASS，无基线需重拍；临时r165 probe删，日志`.audit/r165-*`。静态gates全过（gallery-mobile/states.go:255与LoadingDemo4个展示旧别名调用逐处带原因nolint:staticcheck、lint0 issues）；最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+- **边界**：只纠正旧别名及相关注释/文档；旧Loading调用者若依赖环弧需改显式SpinLoading（上游契约），未新增API/未给Dot补role；逐字节断言为Light standard同参数，暗/紧凑/其它尺寸由既有移动golden/目检；旧backlog保留，goal active。
+
 ### Round 155：QRCode loading 覆盖层对齐 antd 默认 Spin 四圆点（替换静态 LoadingOutlined）（2026-12-27，goal round 155）
 
 - **对照/缺口**：antd 6.7.2 `es/qr-code/QrcodeStatus.js:6-7,27` 的 loading 默认节点是 `<Spin/>`，`qr-code/index.js:117-125` 放入100%覆盖层；本地 `ant/qrcode.go:197` 却用32px静态 `IconLoading` 单弧。旧探针 `.audit/r164-qrcode-before.log`：`Animating/FrameRequested=false`（多次Advance仍旧）、无RoleProgress；旧图是偏右上单弧而非四点。Round153 的 `Spinner()` 已实现antd四圆点。

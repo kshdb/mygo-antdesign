@@ -146,8 +146,9 @@ func TestToastTypeRoundTrip(t *testing.T) {
 	}
 }
 
-// DotLoading / SpinLoading 是同一实现的两名（清单登记两名）：构建冒烟。
-func TestLoadingAlias(t *testing.T) {
+// DotLoading / SpinLoading 各自的构建冒烟；旧 Loading 等同 DotLoading 的逐字节
+// 等价由 uiux_loading_alias_test.go::TestUIUXMobileLoadingAliasDot 保护。
+func TestLoadingKindsRender(t *testing.T) {
 	view := func() {
 		DotLoading(LoadingColor(tokenPrimary()), LoadingSizeDIP(24))
 		SpinLoading(LoadingColor(tokenDanger()), LoadingSizeDIP(24))

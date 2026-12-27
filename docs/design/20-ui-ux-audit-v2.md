@@ -3920,3 +3920,28 @@
 ### 163.4 仍保留 / 边界
 
 - 本轮只改 `QRCodeLoading` 默认覆盖图标为 Spin 四点；未新增 antd `statusRender` 自定义覆盖层 API、QRCode 传入自定义 Spin indicator/tip/size 的配置或 `type` 等未移植项；expired/scanned/active 的文案、刷新 Button、码图颜色/边框/图标/纠错均不变。逐帧/像素断言仅 Light standard 默认尺寸；Dark/Compact 由4张基线+目检覆盖，RM 由 `ant.Spinner` §161覆盖而非 QRCode 专用断言。旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。
+
+## 164. Round 156：ant-mobile 旧 Loading 别名纠正为 DotLoading（三点跳动），不再误返 SpinLoading（2026-12-27，goal round 156）
+
+### 164.1 差距与 antd-mobile 依据
+
+- antd-mobile v5.43.0 的旧入口在 `.audit/antd-mobile-5.43.0/package/es/components/loading/index.js`：首行 `// Deprecated`，导入 `../dot-loading/dot-loading.css` 与 `{DotLoading}`，**默认导出 DotLoading**；`loading/index.d.ts` 也写 `LoadingProps = DotLoadingProps`。`dot-loading/dot-loading.js` 是三个 `rect`（20/46/72，y16，宽高8，rx2）的 SMIL y 关键值 `16;6;26;16;16`、2s、begin0/.2/.4s，即三点跳动。也就是说旧 `Loading` 不是 SpinLoading 的环弧别名。
+- 但本地 `ant-mobile/loading.go:74` 原 `func Loading(...) { return SpinLoading(...) }`，顶部注释与 godoc 都误称 Loading 是 SpinLoading 别名；而 docs/16 `:103,:114` 自己一直写 `Loading` 即 `DotLoading` 别名、两者同一实现。这个文档/实现矛盾造成旧入口的可见形态、尺寸与角色全部错误。旧探针 `.audit/r165-loading-alias-before.log`（Light、Column padding24/Gap12、同参数）：`Loading==DotLoading:false`、`Loading==SpinLoading:true`、`Animating=false`、`FrameRequested=false`；旧 Loading 暴露 RoleProgress bounds `{X:24,Y:24,W:32,H:32}`，`.audit/r165-loading-alias-before.png` 目检为环弧，而同页旁路 Dot 才是三点。`LoadingSizeDIP` 旧注释“Spin/Loading 默认32，Dot跟随主字号”也随错误别名字义错位。
+
+### 164.2 实现
+
+- `ant-mobile/loading.go:74-79`：`Loading(opts ...LoadingOption)` 改为 `return DotLoading(opts...)`，并更新 godoc：它是 antd-mobile 旧 loading 入口的兼容别名、等同 DotLoading、不是 SpinLoading；按上游标 `Deprecated`，需要环弧请显式 `SpinLoading`。顶部文件注释与 `LoadingSizeDIP` 的默认尺寸说明同步更正（Spin 默认32；Dot/Loading 跟随主字号）。
+- 导出签名与 `LoadingOption` 体系不变，旧 `LoadingSizeDIP` / LoadingColor / LoadingText / LoadingAriaLabel 继续作用于 DotLoading：默认或自定义尺寸、颜色、文案、AriaLabel 的旧调用都改走既有三点实现。`SpinLoading`（环弧0.8s旋转+1.2s呼吸）与 `DotLoading`（三点SMIL等效2s跳动）本体未改；`Loading` 不再暴露 Spin 的 RoleProgress（DotLoading 本是无 role 的绘制元素，上游 Dot 也无显式 role；未额外加，避免自造语义）。
+- `ant-mobile/inventory_test.go:91` 注释改为“DotLoading 旧别名”；`ant-mobile/coverage_test.go` 的误称“DotLoading/SpinLoading同一实现的两名”改为各自构建冒烟 `TestLoadingKindsRender`，旧 Loading 等价由新正式回归保护。没有新增/删除/改签导出 API，samples 的 LoadingDemo 仍用旧名以展示兼容入口，未改示例元数据。为保留标准 `Deprecated:` 标记并保持静态门禁0 issue，`gallery-mobile/states.go:255` 与 `samples/mobile/demos_extra.go` 的 `LoadingDemo` 中4个有意展示旧别名的调用各自加带原因的 `//nolint:staticcheck`（`nolintlint` 确认确有对应告警）；不是全局关闭 SA1019。
+
+### 164.3 验证（日志 `.audit/r165-*`）
+
+- 改后同探针 `.audit/r165-loading-alias-after.log`：`Loading==DotLoading:true`、`Loading==SpinLoading:false`，不再有 RoleProgress；`.audit/r165-loading-alias-after.png` 目检旧 Loading 为三个圆角块、旁路 SpinLoading 仍环弧，符合上游。
+- 正式 `ant-mobile/uiux_loading_alias_test.go:23::TestUIUXMobileLoadingAliasDot`：同一220×160 Light窗口渲染 `Loading`/`DotLoading`/`SpinLoading`（前缀 Column padding24 gap12），四组 default、SizeDIP20、Color+SizeDIP28、Text(“正在加载…”) + AriaLabel。断言首帧 `Loading` 与 `DotLoading` **逐字节一致**，与 `SpinLoading` 不相同；`Loading` 无 RoleProgress、对照 Spin 有；`tt.Advance(300ms)`（再加 refresh16ms）后 Loading 与 Dot 仍逐像素一致，覆盖三点跳动推进。四子测 PASS。旧实现 `Loading==Spin` 会在首组立刻失败。
+- 原有 `ant-mobile` 完整套件（含 inventory/coverage/complete 与16张 mobile golden）通过；`samples/mobile` 与 `gallery-mobile` 通过，未出现需重拍基线（移动 golden 组与现有截图未包含 LoadingDemo 的四主题静态图）。旧 `LoadingDemo` 页面在运行时随别名纠正而变为三点；正式逐字节保障在上测。临时 `ant-mobile/r165_loading_alias_probe_test.go` 已删。
+- 静态门禁：gofmt、`git diff --check`、`go vet ./...`、`go run ./internal/check`（样式铁律）、`golangci-lint run ./...`（0 issues，含 nolintlint）、ant/ant-mobile apidiff、docsite覆盖测试均通过；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（含 ant-mobile、samples/mobile、gallery-mobile、16张 mobile golden与1556张桌面截图）。无 golden/API签名基线变化。
+
+### 164.4 仍保留 / 边界
+
+- 本轮只纠正旧 `Loading` 别名的目标控件、相关注释/文档，并加等价回归；不改 SpinLoading/DotLoading 的绘制、动画、颜色/尺寸 token、任何其它 ant-mobile 导出或示例元数据。`Loading` 被按上游标为 Deprecated 但保留为导出兼容入口；原先把它当环弧用的调用方需改用 `SpinLoading`（这是上游本来就如此）。未给 DotLoading 加 RoleProgress、没有新增自定义别名/延迟/加载内容 API。
+- 本轮逐字节/动态像素断言在本地标准Light、同布局同参数下；Dark/Compact、不同 DPI/尺寸的非默认组合仍由既有移动 golden/目检覆盖，本轮未另写。旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。

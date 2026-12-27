@@ -1005,12 +1005,12 @@ func LoadingDemo() {
 	busy := ui.NewSignal(true)
 	ui.Column().Style(s.Gap(14), s.AlignSelf(s.Stretch)).Children(func() {
 		ui.Row().Style(s.Gap(28), s.Align(s.Center)).Children(func() {
-			antmobile.Loading()
-			antmobile.Loading(antmobile.LoadingSizeDIP(20))
-			antmobile.Loading(antmobile.LoadingColor(s.Palette.Accent), antmobile.LoadingSizeDIP(28))
+			antmobile.Loading()                                                                       //nolint:staticcheck // 有意展示已弃用的旧 Loading 别名（等同 DotLoading）
+			antmobile.Loading(antmobile.LoadingSizeDIP(20))                                           //nolint:staticcheck // 同上：兼容旧入口示例
+			antmobile.Loading(antmobile.LoadingColor(s.Palette.Accent), antmobile.LoadingSizeDIP(28)) //nolint:staticcheck // 同上：尺寸/颜色兼容
 		})
 		ui.Show(busy, func() {
-			antmobile.Loading(antmobile.LoadingText("正在加载…"), antmobile.LoadingAriaLabel("加载中"))
+			antmobile.Loading(antmobile.LoadingText("正在加载…"), antmobile.LoadingAriaLabel("加载中")) //nolint:staticcheck // 同上：文案/AriaLabel兼容
 		}, func() {
 			ui.Text("加载完成").Style(s.FontSize(13), s.TextColor(s.Palette.Success))
 		})

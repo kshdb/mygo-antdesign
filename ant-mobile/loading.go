@@ -12,7 +12,8 @@ import (
 //
 // SpinLoading：32×32、2px 呼吸弧（r=15，dashoffset 30↔80 1.2s 往复，默认
 // Weak 色）；DotLoading：100×40 三个 8×8 圆角块 y=16↔6↔26 2s 循环（默认
-// Weak 色、1em 高 2.5em 宽）；Loading 是 SpinLoading 的别名。动画由
+// Weak 色、1em 高 2.5em 宽）；旧 Loading 是 DotLoading 的别名（上游已弃用），
+// SpinLoading 是独立的环弧入口。动画由
 // Painter.RepaintAfter 驱动，系统减弱动态（Reduce Motion）时静止。
 
 // LoadingOption 定制加载指示。
@@ -25,7 +26,7 @@ type loadingConfig struct {
 	label   string
 }
 
-// LoadingSizeDIP 指示尺寸（裸 DIP；Spin/Loading 默认 32，Dot 跟随主字号）。
+// LoadingSizeDIP 指示尺寸（裸 DIP；Spin 默认 32，Dot/Loading 跟随主字号）。
 func LoadingSizeDIP(dip float32) LoadingOption {
 	return func(c *loadingConfig) { c.sizeDIP = dip }
 }
@@ -70,8 +71,12 @@ func SpinLoading(opts ...LoadingOption) ui.Element {
 	return loadingWithText(func() ui.Element { return spinIndicator(cfg, tok) }, cfg, tok)
 }
 
-// Loading 是 SpinLoading 的别名（antd-mobile 的 Loading 组件即 SpinLoading）。
-func Loading(opts ...LoadingOption) ui.Element { return SpinLoading(opts...) }
+// Loading 是 antd-mobile 旧 loading 入口的兼容别名，等同 DotLoading：
+// 上游 es/components/loading/index.js 默认导出 DotLoading（已标 Deprecated），
+// 不是 SpinLoading。需要环弧请直接调用 SpinLoading。
+//
+// Deprecated: 上游旧 Loading 入口已弃用；请用 DotLoading 或 SpinLoading。
+func Loading(opts ...LoadingOption) ui.Element { return DotLoading(opts...) }
 
 // spinIndicator 绘制旋转弧指示。
 func spinIndicator(cfg loadingConfig, tok *MobileToken) ui.Element {

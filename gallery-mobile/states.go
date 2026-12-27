@@ -251,6 +251,7 @@ func statesPage() []stateSection {
 				ui.Row().Style(s.Gap(16), s.Align(s.Center)).Children(func() {
 					antmobile.SpinLoading()
 					antmobile.DotLoading()
+					//nolint:staticcheck // 有意展示已弃用的旧 Loading 别名（等同 DotLoading）
 					antmobile.Loading(antmobile.LoadingText("加载中"))
 				})
 			}},

@@ -88,7 +88,7 @@ var inventory = []struct {
 	{"Dialog", "component", ""},
 	{"Empty", "component", ""},
 	{"ErrorBlock", "component", ""},
-	{"Loading", "component", ""}, // SpinLoading 别名（antd-mobile 同）
+	{"Loading", "component", ""}, // DotLoading 旧别名（antd-mobile loading/index.js）
 	{"DotLoading", "component", ""},
 	{"Mask", "component", ""},
 	{"Modal", "component", ""},

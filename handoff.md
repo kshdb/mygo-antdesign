@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 156（goal round 156，2026-12-27 08:xx）
+
+- **关闭 ant-mobile Loading 别名错误**：antd-mobile5.43.0 `es/components/loading/index.js` `// Deprecated`，默认导出`DotLoading`（三点跳动；d.ts LoadingProps=DotLoadingProps）；docs16早已写Loading=Dot别名，但本地`ant-mobile/loading.go:74`误返SpinLoading，顶部/godoc/LoadingSizeDIP注释亦误。旧探针`.audit/r165-loading-alias-before.log`：Loading==Dot:false, Loading==Spin:true, anim/reqfalse，Loading有RoleProgress `{24,24,32,32}`，旧图环弧。
+- **实现**：`ant-mobile/loading.go:74-79` Loading改`return DotLoading(opts...)`，godoc按上游标Deprecated并指环弧用SpinLoading；文件顶/LoadingSizeDIP注释更正（Spin默认32，Dot/Loading随主字号）。签名+LoadingOption/Size/Color/Text/AriaLabel均保留并作用于Dot；Spin/Dot本体/绘制动画/token不改、未加RoleProgress。inventory/coverage注释校正（TestLoadingAlias→TestLoadingKindsRender构建冒烟），samples LoadingDemo仍用旧名。
+- **验证**：改后探针`.audit/r165-loading-alias-after.log` Loading==Dot:true、Loading==Spin:false、无RoleProgress；after图三点、Spin环弧。正式`ant-mobile/uiux_loading_alias_test.go:23::TestUIUXMobileLoadingAliasDot`四组default/SizeDIP20/Color+SizeDIP28/Text+AriaLabel，220×160 Light同布局：Loading↔Dot首帧逐字节等、与Spin不同，Loading无RoleProgress/Spin有，Advance300(+16)后Loading↔Dot仍逐字节一致，四子PASS。完整ant-mobile（含16 mobile golden）、samples/mobile、gallery-mobile PASS；无golden需重拍；临时r165 probe删、日志`.audit/r165-*`。静态gates全过（gallery-mobile/states.go:255与demos_extra.go LoadingDemo4处展示旧别名调用逐处带原因nolint:staticcheck、lint0 issues）；最终全仓go test ./...全绿。
+- **边界**：只旧别名/注释/文档；旧调用若依赖环弧需显式SpinLoading（上游契约），未新增API/未给Dot补role；逐字节只在Light standard同参数，暗/紧凑/其它尺寸既有mobile golden/目检；旧backlog（Notification600+200、Menu几何、ghost、其余RM、Tooltip100ms离场、NumberInput handleVisible、TextInput长值滚动上游、ant-mobile其它API等）保留，goal active；收尾push核实。
+
 ### Round 155（goal round 155，2026-12-27 08:xx）
 
 - **关闭 QRCode loading 图标缺口**：antd6.7.2 `es/qr-code/QrcodeStatus.js:6-7,27` 默认 loading 节点是`<Spin/>`，由`qr-code/index.js:117-125`放进100%覆盖层；本地 `ant/qrcode.go:196-197` 原画32px静态 `IconLoading`单弧。旧探针`.audit/r164-qrcode-before.log` anim/req=false（继续Advance仍false）、无RoleProgress，旧图单弧；Round153 `Spinner()`可直接复用。

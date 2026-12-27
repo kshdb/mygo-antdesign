@@ -113,6 +113,8 @@ Switch 31px。`ant-mobile` 按各组件规范还原视觉尺寸；命中区不�
 CenterPopup（并入 Popup）、DotLoading、SpinLoading（并入 Loading）。
 `Loading` 与 `DotLoading` 是同一实现，清单守卫按两个导出名分别登记，实现只有一套。
 
+> **Round156 §164 修正**：本地 `antmobile.Loading()` 曾误返 `SpinLoading`；现已按上游 `es/components/loading/index.js` 改回 `DotLoading` 的旧别名（已标 Deprecated），`LoadingSizeDIP` 默认也随之跟随 Dot 的主字号。需要环弧请显式调用 `SpinLoading`。
+
 主题真源（`src/global/theme-default.less` / `theme-dark.less`）：全局颜色变量（primary
 `#1677ff`、success `#00b578`、warning `#ff8f1f`、danger `#ff3141`、text `#333`、weak `#999`、
 light `#ccc`、border `#eee`、box `#f5f5f5`、background `#fff` 等）、10 档字号（9–18px，主字号
@@ -435,7 +437,7 @@ Picker 滚轮惯性等用 MyGo `ui.Animate` / `ui.AnimateTo`（配合 `Transitio
 | ErrorBlock | 自建 | 自建 | M2 | status（default/disconnected/empty/busy 等）+ 文案 + 操作 |
 | Result | 自建 | 自建 | M2 | 状态图标/标题/描述/按钮区 |
 | ResultPage | 复用 Result / ErrorBlock | 自建 | M3 | 整页结果布局 |
-| SpinLoading / DotLoading / Loading | `ui.Spinner` + 自建动画 | 换肤 | M1 | 三套加载指示、尺寸/颜色/包裹文案 |
+| SpinLoading / DotLoading / Loading（DotLoading 旧别名） | 自建绘制（SpinLoading 环弧、DotLoading 三点跳动） | 换肤 | M1 | 两套实现 + 已弃用旧别名；尺寸/颜色/包裹文案 |
 | ProgressBar | 自建 draw | 自建 | M1 | 进度条、圆角、语义色 |
 | ProgressCircle | `ui.Box.Draw` 圆弧 | 自建 | M1 | 环形进度、中心文案 |
 | PullToRefresh | `ui.ScrollView().PullToRefresh` | 封装 | M2 | 受控 refreshing 信号、真实下拉手势与状态文案 |
@@ -722,7 +724,7 @@ antd-mobile 5.43.0 的行为偏差、真机验证结果。
 
 - **新增导出**：`Card`（标题 / 副标题 / extra / 正文 / 页脚 / 点击态）、`Ellipsis`
   （单行 / 多行 + expandable 展开收起）、`ScrollMask`（四向边缘渐变、纯绘制不拦截输入）、
-  `SpinLoading` / `Loading`（别名） / `DotLoading`（`Painter.RepaintAfter` 驱动、Reduce
+  `SpinLoading` / `DotLoading` / `Loading`（DotLoading 旧别名、Deprecated；`Painter.RepaintAfter` 驱动、Reduce
   Motion 静止）、`Popover`（`ui.AttachTo` 定位、深色气泡与箭头、点击外部关闭）、`Image`
   （`netimage.Image` 包装：fit / 宽高 / 圆角 / 占位 / 点击 / 无障碍名）、`CheckboxGroup`、
   `Calendar`（独立月视图，`CalendarPickerView` 复用）、`CascaderView`、`CascadePicker`、
