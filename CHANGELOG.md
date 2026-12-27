@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 155：QRCode loading 覆盖层对齐 antd 默认 Spin 四圆点（替换静态 LoadingOutlined）（2026-12-27，goal round 155）
+
+- **对照/缺口**：antd 6.7.2 `es/qr-code/QrcodeStatus.js:6-7,27` 的 loading 默认节点是 `<Spin/>`，`qr-code/index.js:117-125` 放入100%覆盖层；本地 `ant/qrcode.go:197` 却用32px静态 `IconLoading` 单弧。旧探针 `.audit/r164-qrcode-before.log`：`Animating/FrameRequested=false`（多次Advance仍旧）、无RoleProgress；旧图是偏右上单弧而非四点。Round153 的 `Spinner()` 已实现antd四圆点。
+- **实现**：`ant/qrcode.go:200` QRCodeLoading 分支改调 `Spinner()`（标准20px/紧凑15px holder、9/6.75px Accent四点、1.2s linear 45→405°旋转 + 各点1s alternate/.3→1/延迟0/.4/.8/1.2s）；既有96%Surface覆盖层、Align/Justify Center、圆角/内边距不变。expired/scanned/active、文案/刷新/颜色/边框/图标/纠错均不改，无API变化。RM继承Spinner：旋转定格、NonMotion脉冲继续（未另设QRCode专用断言）。
+- **验证**：正式 `ant/uiux_qrcode_loading_spinner_test.go:82::TestUIUXQRCodeLoadingSpinLooper`：首帧RoleProgress bounds `{X:166.05591,Y:79.05591,W:27.888184,H:27.888184}` 中心(180,93)、四点蓝调圆点（覆盖层专用阈值RGB和<700且B>R+20排除淡QR灰）；360×300 Light 默认160码图：首帧最深约646→+216ms **591**、≥3质心随旋转移动；1216ms旋转同角但整图≠初始（脉冲相位不同）；1216↔7216整6s（旋转5圈+脉冲3周期）整图逐字节相同，全程Animating/FrameRequested真。既有QRCode tests/full ant PASS；临时r164_qrcode_spinner_probe_test.go删，日志`.audit/r164-*`。
+- **截图/样本**：1556 screenshot仅extra-43（QRCodeOptionsDemo／二维码状态与配色）×light/dark×standard/compact=4张变化，验路径删重生成目检通过、余1552不变；gallery基线PASS。`samples/golden_test.go::animated`与`samples/animated_test.go::endlessAnimations`新增`缺口控件/二维码状态与配色`（Spin四点持续帧），smoke -v实际运行PASS；其它页仍收敛。边界：无statusRender/custom Spin tip-size API；逐帧仅Light standard，暗/紧凑靠4张golden+目检，RM继承Spinner测试；旧backlog保留，goal active。静态gates全过，最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 154：Button / Switch loading 图标对齐 antd LoadingOutlined（单弧 `.anticon-spin` 1s 旋转；Switch 9px/紧凑8.25px）（2026-12-27，goal round 154）
 
 - **对照/缺口**：Round153 只换 `ant.Spinner`；Button `ant/button.go:299` 与 Switch `ant/switch.go:118` 仍直接调 MyGo `ui.Spinner()` 的17.5px十二辐条/`c.After`（旧探针 `Animating/FrameRequested=false`）。antd 6.7.2 Button `DefaultLoadingIcon.js` 与 Switch `index.js:66` 都渲染 `LoadingOutlined`；`.anticon-spin` 为 `loadingCircle 1s infinite linear`（0→360°）。本地 `IconLoading` 路径与 antd `M988 548…` 完全一致（单条粗弧，四段弧非目标）；TimelinePending 已用，Button/Switch 漏掉。

@@ -194,7 +194,10 @@ func QRCode(content string, opts ...QRCodeOption) ui.Element {
 			cover.Children(func() {
 				switch cfg.status {
 				case QRCodeLoading:
-					Icon(IconLoading, IconSizeDIP(t.Space(8)), IconColor(s.Palette.Accent))
+					// antd QrcodeStatus.js:6-7,27 loading 用默认 <Spin/>：
+					// 四圆点 Looper（20px/紧凑15px）旋转 + 相位脉冲，不是静态
+					// LoadingOutlined。复用 Round153 的 ant.Spinner 实现。
+					Spinner()
 				case QRCodeExpired, QRCodeScanned:
 					label := loc().QRCodeExpired
 					if cfg.status == QRCodeScanned {

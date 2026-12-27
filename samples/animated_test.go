@@ -88,6 +88,7 @@ var endlessAnimations = map[string]bool{
 	"反馈/居中加载":          true, // Spinner 四圆点 1.2s 无限旋转 + 1s 相位脉冲
 	"Button/加载中状态":     true, // Button LoadingOutlined 的 1s linear 旋转
 	"选择控件/开关加载中":       true, // Switch LoadingOutlined 的 1s linear 旋转
+	"缺口控件/二维码状态与配色":    true, // QRCode loading 的 Spin 四圆点 1.2s 旋转 + 1s 相位脉冲
 }
 
 // settleFrames 在真实时间里反复推进/渲染，直到帧不再被请求或超时。

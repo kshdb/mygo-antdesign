@@ -676,6 +676,14 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 155（goal round 155，2026-12-27 08:xx）
+
+- **关闭 QRCode loading 图标缺口**：antd6.7.2 `es/qr-code/QrcodeStatus.js:6-7,27` 默认 loading 节点是`<Spin/>`，由`qr-code/index.js:117-125`放进100%覆盖层；本地 `ant/qrcode.go:196-197` 原画32px静态 `IconLoading`单弧。旧探针`.audit/r164-qrcode-before.log` anim/req=false（继续Advance仍false）、无RoleProgress，旧图单弧；Round153 `Spinner()`可直接复用。
+- **实现**：`ant/qrcode.go:200` QRCodeLoading分支改调用`Spinner()`（标准20/紧凑15 holder、9/6.75 Accent四点、45→405° 1.2s linear旋转 + 各点1s alternate .3→1延迟0/.4/.8/1.2s）；cover 96%Surface/居中/圆角/内边距原样；其它状态/选项/API不改。RM继承Spinner（停转、NonMotion脉冲继续、仍请求帧），无QRCode专用RM断言。
+- **验证/基线**：新探针`.audit/r164-qrcode-after.log` anim/req true，RoleProgress bounds `{X:166.30217,Y:79.302155,W:27.395676,H:27.395676}`中心(180,93)，after图四点。正式`ant/uiux_qrcode_loading_spinner_test.go:82::TestUIUXQRCodeLoadingSpinLooper`（360×300 Light、默认QRCode+QRCodeLoading）：首帧RoleProgress bounds `{X:166.05591,Y:79.05591,W:27.888184,H:27.888184}`、中心(180,93)、四点（覆盖层阈值RGB和<700且B>R+20，淡QR灰最低245/RGB和735排除）；质心半径7–8.6；最暗色和约646（断言630–649）；Advance200→age232ms四点、最暗591、≥3点质心移动>2；Advance968→1216四点且整图≠初态；Advance5984→7216与1216整图逐字节相同（相隔6s=5转+3脉冲周期），全程anim/req true。既有`go test ./ant -run QRCode`与完整ant PASS。探针r164删、日志`.audit/r164-*`。
+- **截图/样本**：1556 screenshot仅extra-43（`samples/extrademo::QRCodeOptionsDemo`标题二维码状态与配色）×light/dark×standard/compact=4张变化，验路径删重生成screenshotPASS且余1552不变，目检亮标准/暗紧凑四点居中、其它过期/扫描/红码/纠错/图标正常；gallery基线PASS。`samples/golden_test.go::animated`与`samples/animated_test.go::endlessAnimations`增`缺口控件/二维码状态与配色`（QRCode loading Spin四点持续帧），`TestAnimatedSamplesSmoke -v`实际运行该子测PASS；samples/extrademo无单独测试文件。
+- **边界**：只改QRCodeLoading默认覆盖图标；无statusRender/custom Spin tip-size/type等新API；逐帧仅Light standard默认尺寸，暗/紧凑靠4张golden+目检，RM靠Spinner §161覆盖；旧backlog（Notification600+200、Menu几何、ghost、其余RM、Tooltip100ms离场、NumberInput handleVisible、TextInput长值滚动上游、ant-mobile API等）保留，goal active；静态gates全过、最终全仓`go test ./... -count=1 -timeout 300s`全绿；收尾push核实。
+
 ### Round 154（goal round 154，2026-12-27 08:xx）
 
 - **关闭 Button/Switch loading 图标缺口**：Round153 只改Spinner自身；Button `ant/button.go:299` / Switch `ant/switch.go:118` 仍直接调用MyGo `ui.Spinner` 十二辐条（旧探针Animating/Req=false）。antd Button `DefaultLoadingIcon.js`+Switch `index.js:66` 用 LoadingOutlined，`.anticon-spin` animation loadingCircle1s infinite linear；本地 `IconLoading` 路径与antd `M988 548…`完全一致（实为单条粗弧），TimelinePending已用。

@@ -71,6 +71,7 @@ var animated = map[string]bool{
 	"原生补充/RemoteImage 网络图片": true,
 	"反馈/居中加载":               true, // Spinner 旋转逐帧不同
 	"选择控件/开关加载中":            true, // 加载态内含旋转指示
+	"缺口控件/二维码状态与配色":         true, // QRCode loading 的 Spin 四圆点逐帧不同
 	"数据展示/骨架动画":             true, // SkeletonActive 呼吸动画逐帧不同
 	"数据展示/锚点、瀑布流与边框流光":      true, // BorderBeam 的 conic 描边持续旋转
 	"数据展示/渐变流光描边":           true, // BorderBeam 的 conic 描边持续旋转

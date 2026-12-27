@@ -3895,3 +3895,28 @@
 
 - 本轮只换 Button/Switch 的 loading 指示器形态、颜色继承/尺寸与1s旋转；不改 loading 语义（拦点击仍可聚焦、disabled 区别）、其它图标/普通态/状态色、尺寸/布局、Wave、回调、API。未新增自定义 loading icon/delay（antd loading 对象 delay）配置面；Button CSSMotion 入场/离场过渡未实现（无动态 loading signal）。逐帧/面积断言仅 Light standard 的 ButtonText/标准 Switch；Dark/Compact 靠8张基线+目检覆盖，未做暗色/紧凑逐帧像素断言；Switch 小号/SwitchWithLabel未单独逐帧断言。
 - 旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。
+
+## 163. Round 155：QRCode loading 覆盖层对齐 antd 默认 Spin 四圆点（替换静态 LoadingOutlined；20px 居中旋转+相位脉冲）（2026-12-27，goal round 155）
+
+### 163.1 差距与 antd 依据
+
+- 本地 `ant/qrcode.go:196-197` 的 `QRCodeLoading` 覆盖层原画**静态** `Icon(IconLoading, IconSizeDIP(t.Space(8)), Accent)`（32px LoadingOutlined 单弧、无动画）。antd 6.7.2 `es/qr-code/QrcodeStatus.js:6-7,27`：`import Spin from '../spin'`，`const defaultSpin = <Spin />`，`defaultNodes.loading = defaultSpin`；`qr-code/index.js:117-125` 在 `status !== 'active'` 时把 `QRcodeStatus` 放进 100% 覆盖层。也就是说 QRCode loading 用的是 **Spin 的默认四圆点 Looper**，不是 Button/Toast 的 LoadingOutlined，也不是本地原来的静态单弧；`qr-code/style/index.js:24-37` 的 cover 居中布局本地已有。
+- 旧探针（360×300 Light、默认160px码面板、`QRCodeStatus(QRCodeLoading)`，`.audit/r164-qrcode-before.log`/`.audit/r164-qrcode-before.png`）：`Animating=false`、`FrameRequested=false`（继续 Advance 100/100/700ms 仍为假），`AccessAll` 没有 RoleProgress（旧图仅是 Image 图标）；截图确认旧态是偏居右上的蓝色 LoadingOutlined 单弧，而非四点。Round153 的 `Spinner()` 已是主题驱动四圆点，可直接复用。
+
+### 163.2 实现
+
+- `ant/qrcode.go:200`：`case QRCodeLoading` 改调用包内 `Spinner()`，删除静态 `Icon(IconLoading, ..., t.Space(8), ...)`。该分支仍位于既有 `cover` 的 `Align(Center)+Justify(Center)` 内；cover 仍是 `Surface.Alpha(.96)`、覆盖真实码图（淡QR背景仍可见）、圆角/内边距不变。`Spinner()` 不带 Tip/Center，用它默认的 `Column` 与 `Gap` 单子项不改变居中；内部为 Round153 的 20px（紧凑15px）holder、四角9px（紧凑6.75px）圆点、Accent、整体45→405° 1.2s linear无限旋转 + 每点 `.3→1` 1s alternate、延迟0/.4/.8/1.2s。
+- 无新增/修改导出 API；`QRCodeStatusKind`、选项、覆盖层文案/刷新按钮、active/expired/scanned、空内容/编码失败占位、QRCodeColor/BgColor/Bordered/ErrorLevel/Icon 等全部不改。ReduceMotion 继承 `ant.Spinner` §161：旋转停在405°≡45°，NonMotion透明度脉冲继续请求帧；本轮未另写 QRCode 的 RM 逐帧断言。
+
+### 163.3 验证（日志 `.audit/r164-*`）
+
+- 新探针（`.audit/r164-qrcode-after.log`/`.audit/r164-qrcode-after.png`）：`Animating=true`、`FrameRequested=true`，RoleProgress bounds `{X:166.30217,Y:79.302155,W:27.395676,H:27.395676}`（旋转包围盒），中心(180,93)，截图已是居中的四点蓝点。替换前同条件 `anim/req=false` 且无 RoleProgress，旧图可见单弧。
+- 正式 `ant/uiux_qrcode_loading_spinner_test.go:82::TestUIUXQRCodeLoadingSpinLooper`（360×300 Light，默认QRCode内容+QRCodeLoading）：首帧 RoleProgress bounds `{X:166.05591,Y:79.05591,W:27.888184,H:27.888184}`、中心(180,93)，四连通蓝调圆点（覆盖层专用阈值：RGB和<700且B>R+20；淡QR灰最低245/RGB和735被排除）。四点质心半径7–8.6（20px holder四角），首帧最深墨色和630–649（delay0约646，基线654）。`Advance(200ms)`→age232ms：仍四点、最亮646→**591**、至少3点质心移动>2px、继续请求帧。`Advance(968ms)`→age1216ms四点仍在且整图与初始不同（脉冲相位不同，旋转已回到同角）；`Advance(5984ms)`→age7216ms，1216与7216（相隔整6s=旋转5圈+各点3个2s脉冲周期）**整图逐字节相同**，全程`Animating/FrameRequested=true`。各次 Advance 的 refresh16ms 与 Round153 同账（16→232→1216→7216）。
+- 既有 `go test ./ant -run QRCode -count=1`（含 `TestQRCodeStatusOverlay`、`TestUIUXQRCodeErrorLevel`、`TestUIUXQRCodeIcon`）与完整 `ant` PASS；旧 loading 测试只验无过期/扫描文案，本轮新增四圆点/居中/动画帧回归。临时 `ant/r164_qrcode_spinner_probe_test.go` 已删。
+- 截图：首轮 `TestControlScreenshots` 仅 `extra-43`（`samples/extrademo::QRCodeOptionsDemo`，标题“二维码状态与配色”）light/dark×standard/compact 共 **4张**变化，其余1552张不变；验绝对路径删4张重生成，screenshot复跑 PASS仍1556张。目检亮标准/暗紧凑：loading 卡片是居中的四个蓝点（暗/紧凑按 Spinner 主题缩放），其他过期/扫描/红码/纠错/图标页正常。Gallery 整页 `TestGalleryBaselines` PASS无变化。
+- 该页旧静态图标不在 `samples/golden_test.go::animated`；现已在 `samples/golden_test.go::animated` 与 `samples/animated_test.go::endlessAnimations` 增 `缺口控件/二维码状态与配色`（原因：QRCode loading 的 Spin 四圆点旋转+相位脉冲持续请求帧）。`TestAnimatedSamplesSmoke -v` 实际运行该子测且 PASS；其它示例仍要求收敛。`samples/extrademo` 无单独测试文件。
+- 静态门禁：gofmt、`git diff --check`、`go vet ./...`、`go run ./internal/check`（样式铁律）、`golangci-lint run ./...`（0 issues）、ant/ant-mobile apidiff、docsite覆盖测试均通过；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（含 QRCode、新建`uiux_qrcode_loading_spinner_test.go`、samples/typography/gallery等）。
+
+### 163.4 仍保留 / 边界
+
+- 本轮只改 `QRCodeLoading` 默认覆盖图标为 Spin 四点；未新增 antd `statusRender` 自定义覆盖层 API、QRCode 传入自定义 Spin indicator/tip/size 的配置或 `type` 等未移植项；expired/scanned/active 的文案、刷新 Button、码图颜色/边框/图标/纠错均不变。逐帧/像素断言仅 Light standard 默认尺寸；Dark/Compact 由4张基线+目检覆盖，RM 由 `ant.Spinner` §161覆盖而非 QRCode 专用断言。旧 backlog（Notification content 容器600ms+200ms delay、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput 无 handleVisible 配置面、TextInput 长值编辑横向滚动仍 MyGo 上游、ant-mobile 未移植 API 等）仍保留；整体 goal 保持 active。
