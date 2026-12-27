@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 163（goal round 163，2026-12-27 10:xx）
+
+- **已实现**：Popover / Popconfirm 默认面板补 antd 圆角16px楔形箭头。antd 6.7.2 Popover（`es/popover/index.js:11,51,82-84`）经 Tooltip、`useMergedArrow`默认true；Popconfirm（`es/popconfirm/index.js:11,47,96`）亦同。`ant/overlay.go:104`抽出共享私有`drawPanelArrow(p,panel,anchor,r,bg,border)`，Tooltip改调传`style.Transparent`（:90-91）不改变深色无描边；Popconfirm(:331-333)/Popover(:429-431)在`internal.PopupPanel`后DrawOver，填BgElevated、`t.Border`1px描开放外轮廓（:146 outline不含基线，:173填充Close）。四向按AttachedPlacement+rotation、offset12/top1/clampF，不占布局。
+- **适配/边界**：antd Popover根`filter:dropShadowPopover`让白箭头显形（style:44、:84-85 arrowShadow:false）；本地PopupPanel仅矩形box-shadow，纯白箭头只切按钮蓝边难辨，故以面板同色1px开放轮廓近似，不复刻多层drop-shadow；无自定义箭头/关闭API、DOM传感器或其它浮层arrow改造；Tooltip/Slider、zoom/位置/内容不变。旧backlog保留，goal active。
+- **证据**：正式`ant/uiux_popover_panel_arrows_test.go:23::TestUIUXPopoverPanelArrows`两子测（Popover/Popconfirm各一，480×260 Light standard，anchor `{24,24,88,32}`、title.Y69/panelTop57）断言panelTop-6..-3的cx±12四行`####/######/##....##/##......##`且中心白填充，旧无箭头必失败；探针`.audit/r172-popover-arrow-probe{,2,3}.log`+PNG目检（r172 probe已删）。旧Popover/Popconfirm/Tooltip/Motion回归、`go test ./ant`PASS；`TestControlScreenshots`20张变更（theme-05、feedback-13/15/16/33 × Light/Dark × standard/compact）精确删后重生成PASS，其余1536不变、总1556。
+- **收尾**：`docs/20`新增§171（旧§152.4注后续）；静态gates全过（gofmt clean/diff-check/vet/internal check/lint0 issues/apidiff既有兼容3项无新导出/docsite覆盖），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 162（goal round 162，2026-12-27 10:xx）
 
 - **NumberInput自定义步进图标**：antd6.7.2 input-number/index.js:82-87默认UpOutlined/DownOutlined，controls对象upIcon/downIcon可独立覆盖、空回落；`!controls||disabled||readonly`不显示。Round159 bool后§167.4留对象图标边界。

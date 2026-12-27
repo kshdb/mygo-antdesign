@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 163：Popover / Popconfirm 补齐 antd 默认圆角16px楔形箭头（共享 drawPanelArrow；面板同色1px外轮廓适配）（2026-12-27，goal round 163）
+
+- **真源/缺口**：antd 6.7.2 `es/popover/index.js:11,32,41,51,82-84` 经 Tooltip 渲染、`useMergedArrow(popoverArrow, contextArrow)`默认 true；`es/popover/style/index.js:44`根`filter: dropShadowPopover`、`:51`箭头背景colorBgElevated、`:84-85`getArrowStyle arrowShadow:false；`es/popconfirm/index.js:11,28,41,47,96`同样默认arrow true。本地`internal.PopupPanel`只有矩形shadow/1px t.Border，Popover/Popconfirm原先未挂箭头。
+- **实现**：`ant/overlay.go:104`抽出共享私有`drawPanelArrow(p,panel,anchor,r,bg,border)`，Tooltip改调传Transparent（:90-91，行为不变）；Popconfirm(:331-333)与Popover(:429-431)在`panel=internal.PopupPanel`后DrawOver，填`internal.BgElevated(t)`并以`t.Border`1px描开放外轮廓。`:146 tooltipRoundedArrowOutline`为三段圆弧开放路径（每弧12段），`:173 tooltipRoundedArrowPath`Close为填充；四向按AttachedPlacement+rotation0/180/90/-90、offset12/top1、中心clampF，不占布局。因本地无路径模糊filter，纯白箭头在白底难辨，1px开放轮廓近似antd根drop-shadow轮廓光且不画基线穿面板。
+- **验证**：正式`ant/uiux_popover_panel_arrows_test.go:23::TestUIUXPopoverPanelArrows`两子测（480×260 Light standard；anchor `{24,24,88,32}`、title.Y69、panelTop57）；panelTop-6..-3四行cx±12严格`####/######/##....##/##......##`，中心为白填充；旧无箭头全白必败。探针`.audit/r172-popover-arrow-probe{,2,3}.log`+PNG crop目检（r172 probe已删）：无轮廓只切蓝边难辨，加轮廓后清晰圆角楔形。旧Popover/Popconfirm/Tooltip/Motion回归PASS，完整`go test ./ant`PASS。
+- **截图/边界**：`TestControlScreenshots`20张更新（theme-05/feedback-13/15/16/33各Light/Dark×standard/compact），精确核对后删重拍PASS；其余1536不变、总数1556。只补默认Popover/Popconfirm本体箭头：无自定义箭头/关闭API、无DOM传感器/自适应偏移/new tipFormatter，不实现antd多层dropShadowPopover filter（同色1px描边近似）；Tooltip/Slider动效位置内容不变，旧backlog保留，goal active。静态gates全过（gofmt clean/diff-check/vet/internal check/lint0 issues/apidiff既有兼容3项无新导出/docsite覆盖），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 162：NumberInput controls 自定义步进图标（NumberInputUpIcon / NumberInputDownIcon；默认 Up/Down，空串回落）（2026-12-27，goal round 162）
 
 - **真源/缺口**：antd 6.7.2 `input-number/index.js:82-87`：input模式默认upIcon=UpOutlined/downIcon=DownOutlined；controls对象可按`upIcon||upIcon`/`downIcon||downIcon`独立覆盖，空侧回落；`!controls||disabled||readonly`仍不显示。Round159只bool，§167.4留下对象图标边界。

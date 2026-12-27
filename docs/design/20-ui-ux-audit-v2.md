@@ -3648,6 +3648,8 @@
 ### 152.4 仍保留 / 边界
 
 - 本轮只给 Slider/RangeSlider 值气泡补了箭头且沿用本地 Tooltip 的 **12×5 等腰三角形**与反色填充；antd `theme/themes/seed.js:56` 的 `sizePopupArrow=16` 是带圆角的箭头，本地未复刻其圆角/描边/阴影，也不实现完整 Tooltip 的边距/DOM 传感器/自定义 tipFormatter 或其它浮层箭头。无箭头淡入/独立过渡；像素断言仅 Light standard、两位数 10..99、键盘聚焦的居中/贴顶翻转/左右夹取场景，Dark/Compact/HighContrast、多字符长数、拖动中跨边界及多显示器 zoom 未另测。
+
+> **后续（Round163 §171）：** 本条“其它浮层箭头”里的默认 Popover / Popconfirm 面板本体箭头已关闭；Tooltip 与 Slider 已在 Round160/161 对齐，其它浮层箭头仍保留为各自范围。
 - 审查时复核旧 Menu 待办：inline SubMenu 的高度/透明度/箭头动画在本轮之前已落地，当前 Sidebar 是固定 inline 展开，没有 antd 的 inlineCollapsed/横向几何变化目标，未新增无触发对象的 padding/图标过渡。Notification content 容器 600ms+200ms delay、ghost 退场内容子树、ReduceMotion 引擎限制等旧 backlog 仍保留；整体 goal 保持 active。
 
 > **后续（Round145 §153）：** 值气泡整体（含箭头、圆角、文字）已补 Tooltip `zoom-big-fast` 100ms 显隐；不再是无过渡硬切。
@@ -4098,3 +4100,31 @@
 
 - 只新增两个 SVG 字符串字段的公共 Option；不支持任意 ReactNode/`ui.Element` 或 antd `controls={{...}}` 字面对象，不增加组件 token `handleVisible:true` 配置、不改 `NumberInputControls(bool)`/尺寸/布局/其它NumberInput行为或公开旧签名。逐字节验证仅 Light standard 360×180 同参数；暗/紧凑静态不变由原1556基线保证，自定义图标在该主题下仍取既有文字颜色跟随（未另逐帧）。
 - 旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 为 `Compatible changes: NumberInputControls / NumberInputDownIcon / NumberInputUpIcon added`（ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 21.643s、samples 50.386s、gallery 9.079s、docs/tutorial、tools 与 mobile 各包均 ok）。
+
+## 171. Round 163：Popover / Popconfirm 补齐 antd 默认圆角16px楔形箭头（共享 drawPanelArrow；面板同色1px外轮廓适配）（2026-12-27，goal round 163）
+
+### 171.1 对照与缺口
+
+- antd 6.7.2 `es/popover/index.js:11,32,41,51,82-84`：Popover 渲染 Tooltip，`mergedArrow` 由 `useMergedArrow(popoverArrow, contextArrow)` 得到，默认 true；`es/popover/style/index.js:51,84-85` 箭头背景为 `colorBgElevated`，`getArrowStyle(..., {arrowShadow:false})` 仅给箭头本体，`:44` 另在 Popover 根上设 `filter: dropShadowPopover`。`es/popconfirm/index.js:11,28,41,47,96` 同样把默认开启的 `mergedArrow` 传给 Popover。因此两者的默认面板都应有 antd 圆角16px楔形箭头（与 Round160/161 的 Tooltip/Slider 同一 `sizePopupArrow=16`、外弧 r4、尖弧 r2、基线高出约5.515 的 `roundedArrow` 几何）。
+- 本地 `ant/overlay.go` 的 Popover 与 Popconfirm 共用 `internal.PopupPanel`（`internal/popup.go:27`：Padding0、Radius t.Radius+t.Space(.5)、BgElevated、1px t.Border、矩形 box-shadow、zoom200ms），原先把返回值直接作为面板，没有 DrawOver 箭头。因此二者在默认放置时都缺少箭头，与 antd 默认视觉不一致。
+
+### 171.2 实现
+
+- `ant/overlay.go:104` 抽出共享私有 `drawPanelArrow(p, panel, anchor, r, bg, border)`：方向读取 `panel.AttachedPlacement().Side`（side 0 时沿用 Tooltip 原逻辑按锚点下缘比较判定），在 SideBottom/SideTop/SideLeft/SideRight 四向分别用 rotation 0/180/90/-90；离气泡边 `top=1` 基线向内重叠，`arrowOffset=12`，锚点中心按 `clampF` 夹在面板边缘内。仍用 DrawOver 画在面板外侧，不占内容布局、不改气泡宽高与位置。
+- `ant/overlay.go:146` 的 `tooltipRoundedArrowOutline` 为三段圆弧（每弧12段折线）的**开放路径**，不含闭合基线；`:173 tooltipRoundedArrowPath` 是它 `Close()` 后的填充路径。`drawPanelArrow` 在同一个旋转 transform 内填 `bg`；`border.A>0` 时再以 1px 描这条开放外轮廓，避免横线穿过面板内部。
+- `ant/overlay.go:90-91` 的 Tooltip 改调 `drawPanelArrow(..., bg, style.Transparent)`，无描边的深色 Tooltip 行为不变。`:331-333` Popconfirm 与 `:429-431` Popover 在 `panel = internal.PopupPanel(t, panel)` 后挂 DrawOver，统一用 `internal.BgElevated(t)` 填充及 `t.Border` 1px 开放轮廓。
+- 适配原因：antd 白箭头由 Popover 根的 `dropShadowPopover` 轮廓光显形（箭头自身 `arrowShadow:false`）；本地 PopupPanel 只有矩形 box-shadow，无路径/轮廓模糊 filter。探针中纯白箭头起初只把锚点按钮下边线“切开”，在白底上几乎不可辨；以面板同色1px开放轮廓近似 antd 轮廓光，让楔形与面板边框自然衔接。这不等于复刻 antd 多层 `filter: drop-shadow(...)`，其近似边界登记在 §171.4。
+
+### 171.3 证据与验证
+
+- 正式回归 `ant/uiux_popover_panel_arrows_test.go:23::TestUIUXPopoverPanelArrows`，`popover` 与 `popconfirm` 两个子测，480×260 Light standard、Column padding24：
+  - Popover：点「显示气泡」打开，标题「气泡标题」、正文「这是 Popover 的气泡内容。」；Popconfirm：点「删除记录」打开，title「确认删除？」、description「删除后不可恢复」、按钮「删除/取消」。二者实测 anchor bounds 均 `{X:24,Y:24,W:88,H:32}`，title.Y=69，panelTop=title.Y-12=57。
+  - 在 `panelTop-6 .. panelTop-3` 四行、以 `cx=int(anchor.X+anchor.W/2)` 为中心的 `cx-12..cx+12` 25字节，各通道>=250记 `.` 否则 `#`，严格期望 `..........####...........` / `.........######..........` / `........##....##.........` / `.......##......##........`；并断言 `(cx, panelTop-4)` 中心为白色 BgElevated 填充（不是实心深三角）。旧无箭头实现四行全白必失败。正式子测均 PASS（`.audit/r172-popup-arrows-formal.log`）。
+- 探针 `.audit/r172-popover-arrow-probe{,2,3}.log` 与 PNG crop 目检（`ant/r172_popover_arrow_probe_test.go` 已删；截图/日志均 gitignored）：无描边版中心仅露白缺口难辨；描边后两面板顶部逐行像素严格为上述四行，panelTop-5 起面板已有横边与按钮底影相接，基线没有穿入面板。裁剪图看到浅灰轮廓拱起的圆角楔形，中心白填充、两腰渐收、尖端朝向锚点按钮。
+- 既有 Popover/Popconfirm/Tooltip/Motion 全套回归 PASS（`.audit/r172-popup-tests-border.log`）；完整 `go test ./ant -count=1 -timeout 300s` PASS（`.audit/r172-ant-all.log`，16.326s）。
+- 截图回归：`TestControlScreenshots` 首跑20张变化，已用 `Resolve-Path` 核对绝对路径并精确删除后重生成 PASS（`.audit/r172-control-after.log`）。变化 key 为 `theme-05`、`feedback-13`、`feedback-15`、`feedback-16`、`feedback-33` 各 Light/Dark × standard/compact（共20张）；其余1536张不变、总数仍1556。新文件尺寸例如 feedback-15 light-standard 11075B、light-compact 10538B、dark-standard 10763B、dark-compact 10171B（旧分别为10902/10387/10586/10012B），feedback-13/16/33与theme-05均只增数十至约250B。目检五张新 Light-standard 全图：新增楔形贴在各Popconfirm/Popover锚点下缘，标题/正文/按钮位置正常，无其他布局变化；暗色/紧凑由同机制四套基线与原1556不变集保证。
+
+### 171.4 边界与收尾
+
+- 本轮只补默认 Popover/Popconfirm 的本体箭头：不增加自定义箭头内容、关闭箭头/自定义偏移的 API，不改 Trigger、点击外部/Esc、自动 flip/夹取、Panel 的 padding/radius/zoom、标题与按钮布局；不改变 Tooltip/Slider/RangeSlider 的既有箭头、外观或动效；无新导出 API/公共签名/结构变化。
+- 不实现 antd Popover 根的多层 `dropShadowPopover`/箭头路径模糊 filter，本地以面板同色 `t.Border` 1px 开放外轮廓作可辨性近似（并非antd原样阴影）；不实现 DOM 传感器、自适应边距/箭头偏移变量或新 tipFormatter；Dropdown/Select 等其它浮层箭头和旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 仅既有兼容项 `NumberInputControls / NumberInputDownIcon / NumberInputUpIcon added`（本轮无新导出，ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 31.444s、samples 97.208s、gallery 14.545s、docs/tutorial 146.448s、tools 与 mobile 各包均 ok）。

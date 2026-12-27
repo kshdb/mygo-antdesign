@@ -83,46 +83,12 @@ func Tooltip(text string, anchor func(), opts ...TooltipOption) ui.Element {
 			attrs = append(attrs, style.MaxWidth(cfg.maxWidth))
 		}
 		tip.Style(attrs...)
-		// 箭头用 DrawOver 画在气泡外侧（锚点与气泡间 6 DIP 的间隙里），不占用
-		// 文本布局宽度；实际方向取该浮层布局后的 AttachedPlacement（空间不足
-		// 时 MyGo 会把气泡翻到另一侧），水平方向跟随锚点中心并夹在气泡边缘内。
-		// antd 6.7.2 的 Tooltip 箭头是 sizePopupArrow=16 的圆角楔形：左右外弧
-		// radius4、尖端弧 radius2、顶部约高出基线5.515（roundedArrow.js 的
-		// getArrowToken/genRoundedArrow）；旧实现画的是12×5尖三角。
+		// 箭头用 DrawOver 画在气泡外侧，不占用文本布局宽度；方向取该浮层布局
+		// 后的 AttachedPlacement（空间不足时 MyGo 会翻到另一侧），中心跟随锚点
+		// 并夹在气泡边缘内。antd 6.7.2 Tooltip 箭头是 sizePopupArrow=16 的圆角
+		// 楔形（roundedArrow.js 的 getArrowToken/genRoundedArrow）；
 		tip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || r.H <= 0 {
-				return
-			}
-			ab := anchorEl.Bounds()
-			side := tip.AttachedPlacement().Side
-			if side == 0 {
-				if r.Y >= ab.Y+ab.H {
-					side = ui.SideBottom
-				} else {
-					side = ui.SideTop
-				}
-			}
-			const offset, top = float32(12), float32(1)
-			drawArrow := func(cx, baseY, rotation float32) {
-				arrowPath := tooltipRoundedArrowPath(cx, baseY)
-				p.Transform(ui.Rotation(rotation).Around(cx, baseY), func() {
-					p.FillPath(arrowPath, bg)
-				})
-			}
-			switch side {
-			case ui.SideBottom: // 气泡在锚点下方，箭头在顶边向上
-				x := clampF(ab.X+ab.W/2, r.X+offset, r.X+r.W-offset)
-				drawArrow(x, r.Y+top, 0)
-			case ui.SideTop: // 气泡在锚点上方，箭头在底边向下
-				x := clampF(ab.X+ab.W/2, r.X+offset, r.X+r.W-offset)
-				drawArrow(x, r.Y+r.H-top, 180)
-			case ui.SideLeft: // 气泡在锚点左侧，箭头在右边向右
-				y := clampF(ab.Y+ab.H/2, r.Y+offset, r.Y+r.H-offset)
-				drawArrow(r.X+r.W-top, y, 90)
-			case ui.SideRight: // 气泡在锚点右侧，箭头在左边向左
-				y := clampF(ab.Y+ab.H/2, r.Y+offset, r.Y+r.H-offset)
-				drawArrow(r.X+top, y, -90)
-			}
+			drawPanelArrow(p, tip, anchorEl, r, bg, style.Transparent)
 		})
 		tip.Children(func() {
 			ui.Text(text).Style(style.TextColor(fg), style.FontSize(t.FontSize))
@@ -131,10 +97,53 @@ func Tooltip(text string, anchor func(), opts ...TooltipOption) ui.Element {
 	return host
 }
 
-// tooltipRoundedArrowPath 生成 antd 6.7.2 roundedArrow.js 的向上箭头几何：
-// 基线 y=baseY 宽16；外侧下角用 radius4 弧、尖端用 radius2 弧，尖端顶部在
-// baseY-5.515。Path 没有 ArcTo，用每弧12段折线贴合半径≥2px的小圆弧。
-func tooltipRoundedArrowPath(cx, baseY float32) *ui.Path {
+// drawPanelArrow 在 Tooltip/Popover/Popconfirm 的 AttachedPlacement 侧画
+// antd 圆角楔形箭头：离气泡边1px基线向内重叠，arrowOffset12夹在内容边缘内。
+// border 非透明时只描外轮廓（不含基线）：Popover/Popconfirm 的白色面板在
+// 本地无 antd dropShadowPopover 轮廓光时，用面板同色1px描边保持箭头可辨。
+func drawPanelArrow(p *ui.Painter, panel, anchor ui.Element, r ui.Rect, bg, border style.Color) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	ab := anchor.Bounds()
+	side := panel.AttachedPlacement().Side
+	if side == 0 {
+		if r.Y >= ab.Y+ab.H {
+			side = ui.SideBottom
+		} else {
+			side = ui.SideTop
+		}
+	}
+	const offset, top = float32(12), float32(1)
+	drawArrow := func(cx, baseY, rotation float32) {
+		arrowPath := tooltipRoundedArrowPath(cx, baseY)
+		p.Transform(ui.Rotation(rotation).Around(cx, baseY), func() {
+			p.FillPath(arrowPath, bg)
+			if border.A > 0 {
+				p.StrokePath(tooltipRoundedArrowOutline(cx, baseY), 1, border)
+			}
+		})
+	}
+	switch side {
+	case ui.SideBottom: // 气泡在锚点下方，箭头在顶边向上
+		x := clampF(ab.X+ab.W/2, r.X+offset, r.X+r.W-offset)
+		drawArrow(x, r.Y+top, 0)
+	case ui.SideTop: // 气泡在锚点上方，箭头在底边向下
+		x := clampF(ab.X+ab.W/2, r.X+offset, r.X+r.W-offset)
+		drawArrow(x, r.Y+r.H-top, 180)
+	case ui.SideLeft: // 气泡在锚点左侧，箭头在右边向右
+		y := clampF(ab.Y+ab.H/2, r.Y+offset, r.Y+r.H-offset)
+		drawArrow(r.X+r.W-top, y, 90)
+	case ui.SideRight: // 气泡在锚点右侧，箭头在左边向左
+		y := clampF(ab.Y+ab.H/2, r.Y+offset, r.Y+r.H-offset)
+		drawArrow(r.X+top, y, -90)
+	}
+}
+
+// tooltipRoundedArrowOutline 生成 antd 6.7.2 roundedArrow.js 的向上箭头外轮廓
+// （不闭合基线）：基线 y=baseY 宽16；外侧下角用 radius4 弧、尖端用 radius2
+// 弧、尖端顶部在 baseY-5.515。Path 没有 ArcTo，用每弧12段线贴近小圆弧。
+func tooltipRoundedArrowOutline(cx, baseY float32) *ui.Path {
 	var path ui.Path
 	path.MoveTo(cx-8, baseY)
 	addArc := func(ox, oy, radius, from, to float32) {
@@ -157,7 +166,12 @@ func tooltipRoundedArrowPath(cx, baseY float32) *ui.Path {
 	path.LineTo(cx+5.171573, baseY-1.171573)
 	// 右外弧：center(cx+8, baseY-4), radius4, 135°→90°。
 	addArc(cx+8, baseY-4, 4, 135, 90)
-	return path.Close()
+	return &path
+}
+
+// tooltipRoundedArrowPath 是闭合基线的填充楔形。
+func tooltipRoundedArrowPath(cx, baseY float32) *ui.Path {
+	return tooltipRoundedArrowOutline(cx, baseY).Close()
 }
 
 // clampF 把 v 夹到 [lo, hi]；lo > hi（气泡比箭头还窄）时返回中点。
@@ -314,7 +328,10 @@ func Popconfirm(message string, trigger func() ui.Element,
 	}
 
 	ui.PopoverBase(anchor, open, func(panel ui.Element) {
-		internal.PopupPanel(t, panel)
+		panel = internal.PopupPanel(t, panel)
+		panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			drawPanelArrow(p, panel, anchor, r, internal.BgElevated(t), t.Border)
+		})
 		box := ui.Column().Style(style.MinWidth(t.Space(44)), style.Padding(t.Space(3)))
 		box.Children(func() {
 			// antd 6.7.2 Popconfirm：message 行 = 警告图标（ExclamationCircleFilled，
@@ -409,7 +426,10 @@ func Popover(anchor func(), open *ui.Signal[bool], body func(), opts ...PopoverO
 		anchorEl.Children(anchor)
 	})
 	ui.PopoverBase(anchorEl, open, func(panel ui.Element) {
-		internal.PopupPanel(t, panel)
+		panel = internal.PopupPanel(t, panel)
+		panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			drawPanelArrow(p, panel, anchorEl, r, internal.BgElevated(t), t.Border)
+		})
 		box := ui.Column().Style(style.MinWidth(t.Space(44)), style.Gap(t.Space(2)), style.Padding(t.Space(3)))
 		box.Children(func() {
 			if cfg.title != "" {
