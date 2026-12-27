@@ -1,6 +1,8 @@
 package ant
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/lishuangquan1987/mygo-antdesign/v2/internal"
@@ -84,6 +86,9 @@ func Tooltip(text string, anchor func(), opts ...TooltipOption) ui.Element {
 		// 箭头用 DrawOver 画在气泡外侧（锚点与气泡间 6 DIP 的间隙里），不占用
 		// 文本布局宽度；实际方向取该浮层布局后的 AttachedPlacement（空间不足
 		// 时 MyGo 会把气泡翻到另一侧），水平方向跟随锚点中心并夹在气泡边缘内。
+		// antd 6.7.2 的 Tooltip 箭头是 sizePopupArrow=16 的圆角楔形：左右外弧
+		// radius4、尖端弧 radius2、顶部约高出基线5.515（roundedArrow.js 的
+		// getArrowToken/genRoundedArrow）；旧实现画的是12×5尖三角。
 		tip.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if r.W <= 0 || r.H <= 0 {
 				return
@@ -97,25 +102,26 @@ func Tooltip(text string, anchor func(), opts ...TooltipOption) ui.Element {
 					side = ui.SideTop
 				}
 			}
-			const half, arrow = float32(6), float32(5)
-			drawTri := func(ax, ay, bx, by, cx, cy float32) {
-				var tri ui.Path
-				tri.MoveTo(ax, ay).LineTo(bx, by).LineTo(cx, cy).Close()
-				p.FillPath(&tri, bg)
+			const offset, top = float32(12), float32(1)
+			drawArrow := func(cx, baseY, rotation float32) {
+				arrowPath := tooltipRoundedArrowPath(cx, baseY)
+				p.Transform(ui.Rotation(rotation).Around(cx, baseY), func() {
+					p.FillPath(arrowPath, bg)
+				})
 			}
 			switch side {
 			case ui.SideBottom: // 气泡在锚点下方，箭头在顶边向上
-				x := clampF(ab.X+ab.W/2, r.X+half+2, r.X+r.W-half-2)
-				drawTri(x-half, r.Y+1, x+half, r.Y+1, x, r.Y-arrow)
+				x := clampF(ab.X+ab.W/2, r.X+offset, r.X+r.W-offset)
+				drawArrow(x, r.Y+top, 0)
 			case ui.SideTop: // 气泡在锚点上方，箭头在底边向下
-				x := clampF(ab.X+ab.W/2, r.X+half+2, r.X+r.W-half-2)
-				drawTri(x-half, r.Y+r.H-1, x+half, r.Y+r.H-1, x, r.Y+r.H+arrow)
+				x := clampF(ab.X+ab.W/2, r.X+offset, r.X+r.W-offset)
+				drawArrow(x, r.Y+r.H-top, 180)
 			case ui.SideLeft: // 气泡在锚点左侧，箭头在右边向右
-				y := clampF(ab.Y+ab.H/2, r.Y+half+2, r.Y+r.H-half-2)
-				drawTri(r.X+r.W-1, y-half, r.X+r.W-1, y+half, r.X+r.W+arrow, y)
+				y := clampF(ab.Y+ab.H/2, r.Y+offset, r.Y+r.H-offset)
+				drawArrow(r.X+r.W-top, y, 90)
 			case ui.SideRight: // 气泡在锚点右侧，箭头在左边向左
-				y := clampF(ab.Y+ab.H/2, r.Y+half+2, r.Y+r.H-half-2)
-				drawTri(r.X+1, y-half, r.X+1, y+half, r.X-arrow, y)
+				y := clampF(ab.Y+ab.H/2, r.Y+offset, r.Y+r.H-offset)
+				drawArrow(r.X+top, y, -90)
 			}
 		})
 		tip.Children(func() {
@@ -123,6 +129,35 @@ func Tooltip(text string, anchor func(), opts ...TooltipOption) ui.Element {
 		})
 	})
 	return host
+}
+
+// tooltipRoundedArrowPath 生成 antd 6.7.2 roundedArrow.js 的向上箭头几何：
+// 基线 y=baseY 宽16；外侧下角用 radius4 弧、尖端用 radius2 弧，尖端顶部在
+// baseY-5.515。Path 没有 ArcTo，用每弧12段折线贴合半径≥2px的小圆弧。
+func tooltipRoundedArrowPath(cx, baseY float32) *ui.Path {
+	var path ui.Path
+	path.MoveTo(cx-8, baseY)
+	addArc := func(ox, oy, radius, from, to float32) {
+		const steps = 12
+		for i := 1; i <= steps; i++ {
+			a := (from + (to-from)*float32(i)/steps) * math.Pi / 180
+			path.LineTo(
+				ox+radius*float32(math.Cos(float64(a))),
+				oy+radius*float32(math.Sin(float64(a))),
+			)
+		}
+	}
+	// 左外弧：center(cx-8, baseY-4), radius4, 90°→45°。
+	addArc(cx-8, baseY-4, 4, 90, 45)
+	// 斜边到尖端弧起点(cx-1.414, baseY-4.929)。
+	path.LineTo(cx-1.41421356, baseY-4.928932)
+	// 尖端弧：center(cx, baseY-3.515), radius2, 225°→315°（经过上方270°）。
+	addArc(cx, baseY-3.515, 2, 225, 315)
+	// 斜边到右外弧起点(cx+5.172, baseY-1.172)。
+	path.LineTo(cx+5.171573, baseY-1.171573)
+	// 右外弧：center(cx+8, baseY-4), radius4, 135°→90°。
+	addArc(cx+8, baseY-4, 4, 135, 90)
+	return path.Close()
 }
 
 // clampF 把 v 夹到 [lo, hi]；lo > hi（气泡比箭头还窄）时返回中点。

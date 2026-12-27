@@ -3652,6 +3652,8 @@
 
 > **后续（Round145 §153）：** 值气泡整体（含箭头、圆角、文字）已补 Tooltip `zoom-big-fast` 100ms 显隐；不再是无过渡硬切。
 
+> **后续（Round160 §168）：** Tooltip 气泡本体的箭头现已单独改为 antd 圆角16px楔形；Slider/RangeSlider 值气泡是独立绘制，仍沿用旧的12×5尖三角（本轮不改，保留边界）。
+
 ## 153. Round 145：Slider/RangeSlider 值气泡补 Tooltip zoom-big-fast 显隐动效（2026-12-27，goal round 145）
 
 ### 153.1 对照与缺口
@@ -4024,3 +4026,25 @@
 ### 167.4 边界与收尾
 
 - 只新增 controls 的布尔公共形态；不实现 antd `controls={{upIcon,downIcon}}` 对象、不新增组件 token `handleVisible:true` 配置、不改变默认 auto/disabled/readonly 行为或数字框宽度90/布局。正式回归为 Light standard 360×180 同布局；暗/紧凑截图由 input-11 四张 golden 覆盖。按钮点击/悬停高度等既有回归不变。旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离场100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 仅报告 `Compatible changes: NumberInputControls: added`（ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 19.744s、samples 37.599s、gallery、docs/tutorial、tools 与 mobile 各包均 ok）。
+
+## 168. Round 160：Tooltip 箭头由12×5尖三角改为 antd 圆角楔形（16px宽、外弧4/尖弧2、三段圆弧）（2026-12-27，goal round 160）
+
+### 168.1 对照与缺口
+
+- antd 6.7.2 `tooltip/style/index.js:105-107` 的 `getArrowStyle(token, varRef('arrow-background-color'), {arrowShadow:false})` 决定 Tooltip 箭头无独立阴影；几何在 `style/roundedArrow.js:2-30` 的 `getArrowToken` 与 `:31-78` 的 `genRoundedArrow`：`sizePopupArrow=16`、`unitWidth=8`、`borderRadiusOuter=min(token.borderRadiusOuter,4)=4`、`borderRadiusXS=2`。路径由外角两段 radius4 弧 + 尖端 radius2 弧组成，基线宽16、基线到尖端顶高约5.515；`tooltip/index.js:105-107` 的 `arrowShadow:false` 让它是纯背景填充的圆角楔形。`style/placementArrow.js:10-14` 的 arrowOffset 为12，本地夹取采用同一最小边距。
+- 本地 `ant/overlay.go::Tooltip` 旧 `drawTri` 画12×5等腰尖三角（half6/arrow5，基线伸入气泡1px、尖端探出5px），与 antd 的宽圆角楔形显著不同。Slider/RangeSlider 的值气泡 `ant/slider.go::sliderValueBubble` 使用另一套 drawTri，本轮明确不动（§152.4后续已标注）。
+
+### 168.2 实现
+
+- `ant/overlay.go:105-118`：Tooltip 的 DrawOver 改为 `offset=12`（对应 antd arrowOffsetHorizontal/Vertical）、`top=1` 与 `drawArrow(cx,baseY,rotation)`；四方向继续取 `AttachedPlacement().Side`，经 `p.Transform(ui.Rotation(rotation).Around(cx,baseY))` 后 `p.FillPath`：SideBottom（气泡下、箭头向上）rotation0、baseline=r.Y+1；SideTop（气泡上、朝下）180、baseline=r.Y+r.H-1；SideLeft（气泡左、右指）90、baseline=r.X+r.W-1；SideRight（气泡右、左指）−90、baseline=r.X+1。气泡内基线仍重叠1px，颜色统一取既有 `bg`（自定义 TooltipColor 跟随）。
+- `ant/overlay.go:134-158` 新增私有 `tooltipRoundedArrowPath(cx,baseY)`：from `(cx-8,baseY)`，左外弧 center(cx-8,baseY-4) r4 角度90→45、直线到尖弧起点、尖弧 center(cx,baseY-3.515) r2 225→315（经过上方270）、直线到右外弧起点、右外弧 center(cx+8,baseY-4) r4 135→90、Close。MyGo `ui.Path` 无 ArcTo，用每弧12段 LineTo 平滑（半径2/4px级别足够），最终包络尖端顶 baseY-5.515。helper 生成向上楔形，四方向由旋转矩阵复用，不改变气泡布局/文本/命中/无障碍/定位逻辑/API。
+
+### 168.3 验证与截图
+
+- 临时探针 `.audit/r169-tooltip-arrow-probe.log` / `probe2.log` 与 PNG `.audit/r169-tooltip-arrow-{top,bottom}.png`（`ant/r169_tooltip_arrow_probe_test.go` 已删）：420×300 Light，锚点顶部时 button={24,24,64.76,32}、tipTop=62、cx56.38；气泡上方5行暗(RGB和<450)宽由顶尖依次 `1,4,6,8,10`（逐行严格增宽、中心偏差≤1.5px），第58行宽4而非旧尖三角的约3；锚点靠底时气泡底约238、按钮顶244，箭头下方4行 `9,7,5,3` 严格递减，y244按钮顶行无暗像素（不与锚点相碰）。旧12×5三角在气泡外最宽约9，不满足新圆角宽楔剖面。
+- 新正式 `ant/uiux_tooltip_rounded_arrow_test.go:21::TestUIUXTooltipRoundedArrow` 两子测 `bubble-below-anchor-points-up` / `bubble-above-anchor-points-down`：逐行期望宽、居中、方向、不碰按钮 top，全 PASS；旧 `TestUIUXTooltipArrow` 保留并改“宽16后外侧10px为空”的过时注释、`TestUIUXTooltipHoverDelay100ms` 与 Slider 三角4子测全 PASS；完整 `go test ./ant -count=1` PASS。
+- 1556 screenshot 静态受影响16张：`theme-06`、`feedback-15`、`feedback-23`、`feedback-27` 各 Light/Dark×standard/compact；先核对绝对路径删除、重生成，`TestControlScreenshots` 重跑 PASS、目检新图（黑色/蓝色/反色 Tooltip 均为圆角宽楔形且位置正确），其余1540张逐字节不变；总数仍1556。临时探针已删，日志/前后PNG `.audit/r169-*` ignored。
+
+### 168.4 边界与收尾
+
+- 本轮只改 ant.Tooltip 的箭头形状/宽度/夹取边距与圆弧；不实现 antd 整枚 Tooltip 的 dropShadow filter、DOM 传感器/自适应边距/箭头偏移变量或新自定义 tipFormatter API；Slider/RangeSlider 值气泡仍用独立旧12×5三角，其 zoom-big-fast、位置夹取与边界不变。无新 API/布局尺寸/截图数量变化。旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离开100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant/ant-mobile apidiff（ant仍只报上一轮已兼容的 NumberInputControls: added，ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 35.184s、samples 62.937s、gallery 13.474s、docs/tutorial、tools 与 mobile 各包均 ok）。

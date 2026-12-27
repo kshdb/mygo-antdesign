@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 160（goal round 160，2026-12-27 10:xx）
+
+- **Tooltip圆角箭头**：antd6.7.2 tooltip/style/index.js:105-107 getArrowStyle arrowShadow:false；style/roundedArrow.js getArrowToken/genRoundedArrow sizePopupArrow16、borderRadiusOuter4、borderRadiusXS2，基线宽16/可见高5.515、纯bg填充；arrowOffset12。本地旧12×5 drawTri尖三角明显不同。
+- **实现**：ant/overlay.go:105-118 Tooltip DrawOver改 drawArrow(cx,baseY,rotation)，四方向0/180/90/−90、基线仍伸入1、offset12；:134-158 tooltipRoundedArrowPath手画外弧r4+尖弧r2（每弧12段线）并Close，旋转复用；不占文本布局不改定位/命中/无障碍/API。Slider/RangeSlider值气泡独立drawTri旧三角明确不动。
+- **验证**：探针日志.audit/r169-tooltip-arrow-probe2.log与PNG top/bottom（ant/r169 probe已删）：向上气泡上方逐行暗宽1,4,6,8,10居中；向下9,7,5,3、到按钮顶前停无碰撞。正式ant/uiux_tooltip_rounded_arrow_test.go:21::TestUIUXTooltipRoundedArrow两子测逐行宽/居中/方向/间隙；旧TestUIUXTooltipArrow注释更新、HoverDelay与SliderValueBubbleArrow全PASS；完整ant PASS。
+- **截图/边界**：1556 screenshot仅theme-06、feedback-15/23/27各Light/Dark×standard/compact共16张变化，核对路径删重生成目检通过（黑色/彩色/反色圆角楔形），余1540逐字节不变、总数1556、TestControlScreenshots重跑PASS。仅Tooltip箭头，Slider独立三角/dropShadow/DOM传感器/边距/API不变；旧backlog（Notification600+200、Menu、ghost、RM、Tooltip离开、NumberInput token、TextInput滚动、ant-mobile等）保留，goal active。静态gates全过（gofmt clean/vet/internal check/lint0 issues/apidiff/docsite覆盖），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 159（goal round 159，2026-12-27 10:xx）
 
 - **补齐 NumberInput controls 公共开关**：antd6.7.2 `es/input-number/index.js:43,71-76,120` controls默认true；`mergedControls=false`（显式false/disabled/readonly）root加without-controls；`style/index.js:289-297`仅有效controls时suffix预留handleVisibleWidth。本地已有handleVisible=auto收展/disabled隐藏，但无controls=false API。

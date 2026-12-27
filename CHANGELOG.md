@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 160：Tooltip 箭头由12×5尖三角改为 antd 圆角16px楔形（外弧4/尖弧2，三段圆弧）（2026-12-27，goal round 160）
+
+- **真源/缺口**：antd 6.7.2 `tooltip/style/index.js:105-107` `getArrowStyle(..., arrowShadow:false)` + `style/roundedArrow.js:2-78 getArrowToken/genRoundedArrow`：sizePopupArrow16、外角radius4、尖端radius2，基线宽16/可见高约5.515、纯背景填充无独立shadow；arrowOffset12。本地 `ant/overlay.go` 旧 `drawTri` 是12×5尖三角；Slider值气泡独立三角不动。
+- **实现**：`ant/overlay.go:105-118` Tooltip DrawOver四方向改 `drawArrow`（rotation0/180/90/−90，基线仍伸入气泡1）；`ant/overlay.go:134-158` 新增私有 `tooltipRoundedArrowPath(cx,baseY)`：左外弧center(cx-8,baseY-4) r4 90→45、尖弧center(cx,baseY-3.515) r2 225→315、右外弧center(cx+8,baseY-4) r4 135→90，Path无ArcTo以每弧12段线平滑；offset夹取12。不改位置/文本/命中/无障碍/API。
+- **验证/截图**：探针`.audit/r169-tooltip-arrow-probe2.log`：向上箭头气泡上方逐行暗宽`1,4,6,8,10`居中（旧三角更窄更尖）；向下`9,7,5,3`、不碰按钮顶。新正式`ant/uiux_tooltip_rounded_arrow_test.go:21::TestUIUXTooltipRoundedArrow`两子测逐行宽/居中/方向/间隙全PASS；旧TooltipArrow/HoverDelay/SliderArrow全PASS；完整ant PASS。1556 screenshot仅theme-06、feedback-15/23/27各四主题共16张变化，核对路径删重生成目检通过、余1540不变、总数1556、重跑TestControlScreenshots PASS。临时r169 probe已删，日志`.audit/r169-*`。
+- **边界**：仅Tooltip箭头；Slider/RangeSlider独立旧12×5三角保留；不改dropShadow/DOM传感器/边距/API；旧backlog保留，goal active。静态gates全过（gofmt clean/diff-check/vet/internal check/lint0 issues/apidiff无新变更/docsite覆盖）；最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 159：NumberInput 补齐 antd `controls` 布尔开关（controls=false 无步进列、输入恒宽，键盘↑↓仍步进）（2026-12-27，goal round 159）
 
 - **真源/缺口**：antd 6.7.2 `es/input-number/index.js:43,71-76,120`：InputNumber 公开 `controls` 默认true，`mergedControls=false`（显式false/disabled/readonly）给root加`without-controls`；`style/index.js:289-297` only controls生效时 suffix 才预留 `handleVisibleWidth`。本地已有 `handleVisible=auto` 自动收展与disabled/readonly隐藏，但调用方无controls=false配置面。

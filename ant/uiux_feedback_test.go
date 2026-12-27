@@ -574,7 +574,7 @@ func TestUIUXTooltipArrow(t *testing.T) {
 	if r > 100 || g > 100 || b > 100 {
 		t.Fatalf("锚点正下方的气泡外侧应有深色箭头，实际 (%d,%d)=rgb(%d,%d,%d)", int(cx), int(arrowY), r, g, b)
 	}
-	// 箭头只有 12 宽：同一高度两侧应为空（页面白底）。
+	// 圆角箭头宽16：箭头中心两侧10px处已超出楔形，应为空（页面白底）。
 	for _, dx := range []float32{-10, 10} {
 		r, g, b := fbuxPixel(tt, cx+dx, arrowY)
 		if r < 240 || g < 240 || b < 240 {
