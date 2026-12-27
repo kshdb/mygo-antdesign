@@ -824,9 +824,10 @@ var numberInputActionsMotion = ui.Animation{Duration: 200 * time.Millisecond, Ea
 // 生效范围同 TextInput（Size / Disabled / OnChange / OnSubmit / Placeholder /
 // AllowClear / AriaLabel / Invalid 与 Warning 可用；Loading / OnClick
 // 暂不支持）：
-// enabled 时遵循 antd handleVisible="auto"：动作列默认隐藏，悬停输入框或
-// 其中任一控件聚焦时200ms展开；禁用 / 只读不渲染。输入区随动作列收让并
-// 恢复可用宽（隐藏时用满、展开时让位）。步进按钮有
+// enabled 且 controls 未关闭时遵循 antd handleVisible="auto"：动作列默认隐藏，
+// 悬停输入框或其中任一控件聚焦时200ms展开；禁用 / 只读 / controls=false
+// （NumberInputControls(false)）不渲染动作列，输入区用完整可用宽（默认隐藏时
+// 用满、展开时让位）。controls=false 只隐藏按钮，键盘 ↑/↓ 步进仍生效。步进按钮有
 // NumberIncrease / NumberDecrease 朗读名，可 Tab 聚焦、Enter 步进。
 //
 //	port := ui.NewSignal(8080.0)
@@ -866,7 +867,7 @@ func NumberInput(value *ui.Signal[float64], opts ...ControlOption) ui.Element {
 	// 步进列紧贴外框右内缘（antd actions 在 border 内缘不留 padding）；禁用 /
 	// 只读没有步进列，恢复 Input 常规右内边距（11），文字两侧对称。
 	framePadR := internal.InputPaddingX(t, cfg.size)
-	if !cfg.disabled && !cfg.readonly {
+	if !cfg.disabled && !cfg.readonly && !cfg.numControlsOff {
 		framePadR = 0
 	}
 
@@ -1070,7 +1071,7 @@ func NumberInput(value *ui.Signal[float64], opts ...ControlOption) ui.Element {
 		// 不等于从可访问树移除。列直接参与 Row 布局：width增长时numWrap的
 		// Grow自动收缩，右缘因 Row 总宽不变而固定、左缘向左；离开反向恢复。
 		// 这与 antd .actions 的 absolute 右锚定同向，无需额外 Pose。
-		if !cfg.disabled && !cfg.readonly {
+		if !cfg.disabled && !cfg.readonly && !cfg.numControlsOff {
 			handlers := ui.Column().Style(
 				s.Height(contentH),
 				s.Shrink(0),

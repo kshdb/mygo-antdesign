@@ -88,7 +88,7 @@ func Demo() samples.WidgetDemo {
 			},
 			{
 				Title:       "数字步进（NumberInput）",
-				Description: "NumberInput 的上下箭头按 NumberStep 步进，范围由 NumberRange 限定为 0–10。",
+				Description: "NumberInput 默认上下箭头按 NumberStep 步进；NumberInputControls(false) 隐藏按钮，键盘 ↑/↓ 仍可调整。",
 				Code:        samples.Extract(demoSrc, "stepper"),
 				View:        NumberStepperDemo,
 				Page:        "NumberInput",
@@ -942,10 +942,18 @@ func OnChangedDemo() {
 // sample:stepper
 func NumberStepperDemo() {
 	// 不 FillWidth：数字输入框保持自然宽度。
-	col := ui.Column()
+	col := ui.Column().Style(s.Gap(8))
 	n := ui.NewSignal(float64(3))
+	plain := ui.NewSignal(float64(7))
 	col.Children(func() {
 		ant.NumberInput(n, ant.NumberRange(0, 10), ant.NumberStep(1))
+		ant.NumberInput(
+			plain,
+			ant.NumberRange(0, 10),
+			ant.NumberStep(1),
+			ant.NumberInputControls(false),
+			ant.AriaLabel("无步进按钮的数字输入"),
+		)
 	})
 }
 

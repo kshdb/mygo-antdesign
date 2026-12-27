@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Round 159：NumberInput 补齐 antd `controls` 布尔开关（controls=false 无步进列、输入恒宽，键盘↑↓仍步进）（2026-12-27，goal round 159）
+
+- **真源/缺口**：antd 6.7.2 `es/input-number/index.js:43,71-76,120`：InputNumber 公开 `controls` 默认true，`mergedControls=false`（显式false/disabled/readonly）给root加`without-controls`；`style/index.js:289-297` only controls生效时 suffix 才预留 `handleVisibleWidth`。本地已有 `handleVisible=auto` 自动收展与disabled/readonly隐藏，但调用方无controls=false配置面。
+- **实现/API**：`ant/control.go:66-67` 私有 `numControlsOff`；`:116-121` 兼容新增 `func NumberInputControls(b bool) ControlOption`（默认不传true、false=隐藏）。`ant/input.go:870,1074` 条件加入 `!numControlsOff`：false不构建动作列/两个RoleButton并恢复普通右内边距（标准11），无新宽度/高度/默认行为改动；范围/步长/输入/OnChange及 `OnTextKey` ↑/↓步进全保留。
+- **验证/示例**：探针`.audit/r168-numberinput-controls-probe.log`：360×180 Light pad24值3，default/true输入宽72→hover51且inc/dec各1；false恒66、inc/dec0、hover/focus仅边框色过渡并停帧；↑3→4、↓↓→2。新正式`ant/uiux_numberinput_controls_test.go:20::TestUIUXNumberInputControlsOption`三子测覆盖宽/按钮/停帧/键盘。`samples/input/demo.go:91,943-956` 第二步进示例改用 controls(false)，1556 screenshot仅input-11×四主题变化，删重生成目检通过（3/7两框无裁切）、余1552不变；docsite覆盖守卫PASS；`go test ./ant -run NumberInput` PASS。
+- **边界**：仅bool controls；antd `{upIcon,downIcon}`对象图标、组件token handleVisible:true配置面仍缺；正式测Light standard，暗/紧凑由四张golden；旧backlog保留，goal active。静态gates全过（gofmt clean/diff-check/vet/internal check/lint0 issues；ant apidiff仅`Compatible changes: NumberInputControls: added`；docsite覆盖PASS）；最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 158：Table 展开图标改用真实空按钮方框+两线独立旋转，关闭 Right chevron 近似与错误 hover 底色（2026-12-27，goal round 158）
 
 - **真源/偏差**：antd 6.7.2 `es/table/ExpandIcon.js:6-33` 默认只渲染空 button，`style/expand.js:47-87` 用 border + ::before/::after 两条1px currentcolor线：折叠before−180°/after0°→+，展开before0°/after90°→−，各`transform 300ms ease-out`；`style/index.js:195-196,234` halfInner=7、iconSize=17、scale=16/17，lineOffset3；底色固定 colorBgContainer，描边idle colorBorderSecondary。`operationUnit` 300ms all 只让 hover/focus→colorLinkHover、active→colorLinkActive currentcolor，背景none。旧Round75用32×32 Right chevron0→90近似；Round114改的hover FillSecondary底色也不是antd行为。§83.4/§122.4加后续注记，新§166关闭。

@@ -63,6 +63,8 @@ type controlConfig struct {
 	numRange bool
 	lo, hi   float64
 	step     float64
+	// numControlsOff 关闭 NumberInput 的步进列（antd controls=false）。
+	numControlsOff bool
 	// ratingMax 评分的满分（星标个数）；0 表示默认 5。
 	ratingMax int
 	// 金额输入（DecimalInput）的区间与步长，以字符串给出（不经过浮点）。
@@ -109,6 +111,14 @@ func NumberRange(lo, hi float64) ControlOption {
 // 默认 1；Slider 不传时连续取值，传了则吸附到步长网格。
 func NumberStep(step float64) ControlOption {
 	return func(c *controlConfig) { c.step = step }
+}
+
+// NumberInputControls 控制 NumberInput 是否显示右侧上下步进按钮（antd
+// InputNumber 的 controls，默认 true）。传 false 时不渲染步进列，输入区使用
+// 完整可用宽度；数值范围/步长与键盘 ↑/↓ 步进、输入编辑和 OnChange 仍生效。
+// antd controls 的自定义 { upIcon, downIcon } 对象暂不支持。
+func NumberInputControls(b bool) ControlOption {
+	return func(c *controlConfig) { c.numControlsOff = !b }
 }
 
 // DecimalBounds 金额输入（DecimalInput）的取值区间与步长。用字符串传参是

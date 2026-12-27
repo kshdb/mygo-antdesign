@@ -676,6 +676,13 @@
 - **验证**：`go test ./ant -run Progress -count=1`、`go test ./ant-mobile -count=1`（含 Progress success/渐变与 16 张 mobile golden）通过；gofmt、git diff --check 干净。docs20 §117、CHANGELOG Round109。无 golden/API/行为变化。
 - **仍保留**：Notification 600ms/200ms 容器高度、Menu 几何（本地无独立 Menu 状态）、ghost 退场内容子树、ReduceMotion 等旧 backlog 不变；整体 goal active。
 
+### Round 159（goal round 159，2026-12-27 10:xx）
+
+- **补齐 NumberInput controls 公共开关**：antd6.7.2 `es/input-number/index.js:43,71-76,120` controls默认true；`mergedControls=false`（显式false/disabled/readonly）root加without-controls；`style/index.js:289-297`仅有效controls时suffix预留handleVisibleWidth。本地已有handleVisible=auto收展/disabled隐藏，但无controls=false API。
+- **实现/API**：`ant/control.go:66-67` `numControlsOff`；`:116-121` 兼容新增 `NumberInputControls(b bool) ControlOption`。`ant/input.go:870,1074` 两条件加入 `!numControlsOff`：false不建动作列/两个RoleButton、恢复普通右内边距；范围/步长/OnChange/OnTextKey↑↓不变，默认路径不改。godoc明示默认true与对象图标/token边界。
+- **验证**：临时probe日志`.audit/r168-numberinput-controls-probe.log`（ant/r168探针已删）：360×180 Light pad24值3 default/true输入宽72→hover/focus51、inc/dec1；false恒66、inc/dec0、hover/focus仅边框色动画且停帧；↑3→4、↓↓→2。正式 `ant/uiux_numberinput_controls_test.go:20::TestUIUXNumberInputControlsOption`三子测。既有`NumberInput`全部回归PASS。
+- **截图/边界**：`samples/input/demo.go:91,943-956`示例加第二只 controls(false)输入；1556 screenshot仅input-11×四主题变化，核对路径删重生成目检通过（3/7两框无裁切），余1552不变，重跑TestControlScreenshots PASS；docsite覆盖守卫PASS。只bool controls，antd对象图标/组件token handleVisible:true仍未；正式测Light standard，暗/紧凑golden覆盖；旧backlog（Notification600+200、Menu、ghost、RM其它属性、Tooltip离场、NumberInput token、TextInput长值滚动、ant-mobile其它API等）保留，goal active。静态gates全过（gofmt clean/vet/internal check/lint0 issues/apidiff兼容新增NumberInputControls/docsite覆盖），最终全仓`go test ./... -count=1 -timeout 300s`全绿。
+
 ### Round 158（goal round 158，2026-12-27 09:xx）
 
 - **关闭 Table 展开 Right 近似与错误 hover 底色**：antd6.7.2 `es/table/ExpandIcon.js:6-33` 默认输出空button，不是PlusSquare svg；`style/expand.js:47-87` 用border+::before/::after两条1px线。折叠before−180°/after0°合成+，展开before0°/after90°合成−，各`transform 300ms ease-out`。`index.js:195-196,234` halfInner=7、iconSize17、scale16/17、lineOffset3；底色colorBgContainer、边idle colorBorderSecondary；`operationUnit(style/index.js:145-165)`只让hover/focus colorLinkHover、active colorLinkActive的currentcolor变化，背景none。旧32×32 Right旋转和Round114 hover FillSecondary均偏差；docs20 §83.4/§122.4加后续注记、新§166。

@@ -4003,4 +4003,24 @@
 - 新一轮正式像素形状/颜色回归固定默认 Light standard 同布局；Light compact、Dark standard/compact 由临时探针与四张新 golden 目检覆盖，不逐像素断言每个主题。`pressed→ActiveColor` 的信号与目标色已实现，但 `Tester.Press` 只有一次性 press+release，无 held-down 中间帧正式回归；focus 已测（Tester.Focus 及点击移出持久蓝）。
 - 本轮不改 antd 自定义 `expandIcon` 渲染、表头展开全部行、Table filter/fixed/其它 transition、行高/列宽/缩进或展开子行出现动画；不改 MyGo ReduceMotion 边界（moves直达、Colors仍平滑）。旧 backlog（Notification content 容器600+200ms、Menu当前固定inline无适用几何、ghost退场内容子树、ReduceMotion引擎其它属性、Tooltip mouseLeaveDelay100ms、NumberInput无 handleVisible配置面、TextInput长值编辑横向滚动仍MyGo上游、ant-mobile未移植API等）继续保留；整体 goal 保持 active。
 
-*** End of File
+## 167. Round 159：NumberInput 补齐 antd `controls` 布尔开关（controls=false 无步进列、输入恒宽，键盘↑↓仍步进）（2026-12-27，goal round 159）
+
+### 167.1 对照与缺口
+
+- antd 6.7.2 `es/input-number/index.js:43,71-76`：公开 prop `controls` 默认 true；`mergedControls = !controls || mergedDisabled || readOnly ? false : controls`。布尔 false（以及 disabled/readonly）时 `:120` 给 root 加 `without-controls`；`:84-87` 还支持对象 `{upIcon,downIcon}` 自定义图标。`style/index.js:289-297` 对 `:not(-without-controls)` 才给 suffix 加 `marginInlineEnd: handleVisibleWidth`（hover/focus 时变 `handleWidth`）；无控件时输入区按普通左右内边距使用。
+- 本地已有 `handleVisible="auto"`（动作列隐藏0→hover/focus 22px，200ms）及 disabled/readonly 不渲染，但没有 antd 公开 `controls=false` 的配置面，调用方无法永久隐藏步进按钮。`NumberInputControls(bool)` 是兼容新增 `ControlOption`，默认不传仍为 true（既有 auto 收展不变）；`NumberInputControls(false)` 对应 antd controls=false。组件 token `handleVisible:true` 的全局配置仍没有入口，自定义 up/down 图标对象也不在本轮。
+
+### 167.2 实现
+
+- `ant/control.go:66-67` 私有 `controlConfig.numControlsOff`；`:116-121` 新增 `NumberInputControls(b bool) ControlOption`，写 `numControlsOff=!b`（nil 仍由统一 applyOptions 跳过）。导出的 godoc 标明默认 true、false 只隐藏步进列而保持范围/步长/键盘/OnChange，以及对象图标暂不支持。
+- `ant/input.go:870`：`framePadR` 仅当 `!disabled && !readonly && !numControlsOff` 时为0；controls=false 恢复普通右内边距（标准11px）。`:1074`：只有同一条件才构建动作列与 Up/Down 按钮。其余输入框/Track/边框/焦点环、`stepBy` 的 clamp/step/OnChange 与 `:980-993` 的 `OnTextKey` ↑/↓ 完全不动。没有步进列时也不再有那两个 `RoleButton` 节点，而不是仅透明度0。
+
+### 167.3 验证与截图
+
+- 临时探针 `.audit/r168-numberinput-controls-probe.log`（已删 `ant/r168_numberinput_controls_probe_test.go`）：360×180 Light、Column padding24、值3、Range0–10/Step1；默认与显式 true 初始/移入/hover停稳/聚焦停稳输入区宽 `72→72→51→51`，inc/dec各1；controls=false 为 `66→66→66→66`（恢复左右内边距后的恒宽）、inc/dec始终0，hover/focus 仅剩边框色过渡并停帧。controls=false 聚焦后 `tt.Key(0,ui.KeyUp)` 3→4，两次 `KeyDown` 4→2，值/信号照常变化。
+- 新正式 `ant/uiux_numberinput_controls_test.go:20::TestUIUXNumberInputControlsOption` 三子测 default / controls-false / controls-true：断言输入区宽、步进按钮存在性（成对且同宽）、hover 当帧未提前收展、hover停稳停帧；false 还断言移出/聚焦仍无按钮、输入区恒宽66、停帧及键盘↑→4、↓↓→2。既有全套 NumberInput 自动显隐/悬停高度/聚焦/颜色/点击回归仍通过。
+- 示例 `samples/input/demo.go:91` 描述更新、`:943::NumberStepperDemo` 增加第二只 `NumberInputControls(false)` 输入（`:954`，AriaLabel「无步进按钮的数字输入」）。1556 screenshot 仅 `input-11`（数字步进示例）四主题变化：Light-std 3539→4058、Dark-std 3586→4039、Light-compact 3468→3973、Dark-compact 3506→3807 字节；核对绝对路径后删除重生成、目检通过（两只自然宽输入3与7，上下排列无裁切，第二只无步进列），余1552张不变。`go test ./samples -run '^TestControlScreenshots$'` 重跑 PASS；`go test ./tools/docsite -run '^TestSamplesCoverExportedAPI$'` 已覆盖新 Option。
+
+### 167.4 边界与收尾
+
+- 只新增 controls 的布尔公共形态；不实现 antd `controls={{upIcon,downIcon}}` 对象、不新增组件 token `handleVisible:true` 配置、不改变默认 auto/disabled/readonly 行为或数字框宽度90/布局。正式回归为 Light standard 360×180 同布局；暗/紧凑截图由 input-11 四张 golden 覆盖。按钮点击/悬停高度等既有回归不变。旧 backlog（Notification 容器600+200ms、Menu固定inline、ghost、ReduceMotion其它属性、Tooltip离场100ms、NumberInput handleVisible token、TextInput长值滚动、ant-mobile未移植API等）保留；整体 goal active。静态门禁全过：gofmt clean、git diff --check、`go vet ./...`、`go run ./internal/check`、`golangci-lint run ./...` 0 issues、ant apidiff 仅报告 `Compatible changes: NumberInputControls: added`（ant-mobile无变化）、docsite `TestSamplesCoverExportedAPI`；最终全仓 `go test ./... -count=1 -timeout 300s` 全绿（ant 19.744s、samples 37.599s、gallery、docs/tutorial、tools 与 mobile 各包均 ok）。
